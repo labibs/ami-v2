@@ -30,6 +30,7 @@ import {
   MessageCircle,
   Download,
   X,
+  Search,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { SidebarMode } from '@/components/DashboardLayout';
@@ -52,6 +53,7 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
     laporan: pathname.startsWith('/laporan'),
   });
   const [helpOpen, setHelpOpen] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
   const [role, setRole] = useState<string | null>(null);
   const [isRtmPeriod, setIsRtmPeriod] = useState(false);
   const defaultSiklusId = useDefaultSiklus();
@@ -103,6 +105,29 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
     '/proses/perencanaan': CalendarCheck, '/proses/pengisian': FileSpreadsheet, '/proses/visitasi': FileSearch,
     '/laporan/monitoring': Activity, '/laporan/hasil': Award, '/laporan/rekap-standar': BarChart3,
   };
+  const searchableMenus = [
+    { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    ...(isAdmin ? [
+      { label: 'Unit / Fakultas', href: '/master/institusi', icon: Building2 },
+      { label: 'Modul AMI', href: '/master/modul', icon: Layers },
+      { label: 'Auditee', href: '/master/auditee', icon: Users },
+      { label: 'Akun Pengguna', href: '/master/akun', icon: KeyRound },
+      { label: 'Siklus', href: '/persiapan/siklus', icon: RotateCcw },
+      { label: 'Standar', href: '/persiapan/standar', icon: BookOpen },
+      { label: 'Instrumen', href: '/persiapan/instrumen', icon: CheckSquare },
+      { label: 'Target', href: '/persiapan/target', icon: Target },
+      { label: 'Aspek Penilaian', href: '/persiapan/modul', icon: Layers },
+      { label: 'Pengukuran', href: '/persiapan/pengukuran', icon: Ruler },
+    ] : []),
+    { label: 'Perencanaan', href: '/proses/perencanaan', icon: CalendarCheck },
+    { label: processFormLabel, href: '/proses/pengisian', icon: FileSpreadsheet },
+    { label: 'Visitasi', href: '/proses/visitasi', icon: FileSearch },
+    { label: 'Monitoring', href: '/laporan/monitoring', icon: Activity },
+    { label: 'Rekap Hasil', href: '/laporan/hasil', icon: Award },
+    { label: 'Rekap by Standar', href: '/laporan/rekap-standar', icon: BarChart3 },
+    { label: 'Profile', href: '/profile', icon: User },
+  ];
+  const matchingMenus = searchableMenus.filter((item) => item.label.toLowerCase().includes(menuSearch.trim().toLowerCase()));
 
   return (
     <>
@@ -151,8 +176,25 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
             </button>
           </div>
 
+          {!compact && (
+            <div className="mt-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="search"
+                  value={menuSearch}
+                  onChange={(event) => setMenuSearch(event.target.value)}
+                  placeholder="Cari menu..."
+                  aria-label="Cari menu sidebar"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-9 text-xs text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/10"
+                />
+                {menuSearch && <button type="button" onClick={() => setMenuSearch('')} aria-label="Hapus pencarian menu" className="absolute right-2 top-1.5 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><X className="h-4 w-4" /></button>}
+              </div>
+            </div>
+          )}
+
           {/* Navigation Links */}
-          <div className="mt-4 space-y-1">
+          <div className={`mt-4 space-y-1 ${menuSearch.trim() ? 'hidden' : ''}`}>
             {/* Dashboard */}
             <Link
               href="/dashboard"
@@ -497,6 +539,17 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
               </div>
             </div>
           </div>
+
+          {!!menuSearch.trim() && (
+            <div className="mt-3 space-y-1">
+              {matchingMenus.length ? matchingMenus.map(({ label, href, icon: Icon }) => (
+                <Link key={href} href={href} onClick={onClose} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium transition-colors ${isLinkActive(href) ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  <Icon className={`h-4 w-4 shrink-0 ${isLinkActive(href) ? 'text-white' : 'text-emerald-600'}`} />
+                  <span>{label}</span>
+                </Link>
+              )) : <p className="px-3 py-4 text-center text-xs text-slate-400">Menu tidak ditemukan.</p>}
+            </div>
+          )}
 
         </div>
         {!compact && <div className="shrink-0 border-t border-slate-200/70 px-4 pb-3 pt-2">

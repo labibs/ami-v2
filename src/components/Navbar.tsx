@@ -1,8 +1,8 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Menu, Bell, Mail, Search, ShieldCheck, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Menu, Bell, Mail, ShieldCheck, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Siklus, User } from '@/types';
 import { SidebarMode } from '@/components/DashboardLayout';
@@ -38,8 +38,8 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 relative mx-2 mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 px-3 py-3 shadow-sm backdrop-blur-md sm:px-4 lg:z-[60] lg:pl-9 xl:flex-nowrap">
-      <div className="flex w-full min-w-0 items-center gap-3 xl:w-auto">
+    <header className="sticky top-0 z-30 relative mx-2 mt-3 flex shrink-0 flex-nowrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-sm backdrop-blur-md sm:mx-2 sm:mt-4 sm:gap-3 sm:px-4 sm:py-3 lg:z-[60] lg:pl-9">
+      <div className="flex w-auto min-w-0 flex-1 items-center gap-1.5 sm:gap-2 xl:flex-none">
         <div className={`absolute ${sidebarMode === 'hidden' ? '-left-2' : '-left-6'} top-1/2 z-10 hidden -translate-y-1/2 lg:block`}>
           <button
             type="button"
@@ -71,36 +71,30 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
           )}
         </div>
         <button
+          type="button"
           onClick={onToggleSidebar}
-          className="rounded-xl p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 lg:hidden focus:outline-none"
+          aria-label="Buka menu navigasi"
+          className="shrink-0 rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none lg:hidden"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none lg:w-64">
-          <input
-            type="text"
-            placeholder="Cari data..."
-            className="w-full rounded-xl border border-transparent bg-white/90 py-2 pl-9 pr-4 text-xs text-slate-700 placeholder:text-slate-400 shadow-sm transition-all focus:border-emerald-500 focus:outline-none"
-          />
-          <Search className="pointer-events-none absolute left-3 top-2 w-4 h-4 text-slate-400" />
-        </div>
       </div>
 
-      <div className="flex w-full min-w-0 items-center justify-end gap-1.5 sm:gap-2 xl:w-auto xl:gap-3">
+      <div className="flex w-auto min-w-0 shrink-0 items-center justify-end gap-1 sm:gap-2 xl:gap-3">
         <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600 sm:gap-2">
           <span className="hidden sm:inline">Siklus</span>
-          <select aria-label="Pilih siklus" value={defaultSiklusId} onChange={(event) => setDefaultSiklusId(event.target.value)} className="min-w-0 max-w-[38vw] truncate px-2 py-2 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[10px] sm:max-w-56 sm:px-2.5 sm:text-[11px] font-semibold text-emerald-800 focus:outline-none focus:border-emerald-500">
+          <select aria-label="Pilih siklus" value={defaultSiklusId} onChange={(event) => setDefaultSiklusId(event.target.value)} className="w-[96px] min-w-0 truncate rounded-xl border border-emerald-200/70 bg-emerald-50 px-1.5 py-2 text-[9px] font-semibold text-emerald-800 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 sm:w-auto sm:max-w-56 sm:px-2.5 sm:text-[11px]">
             {!defaultSiklusId && <option value="">{cyclesLoading ? 'Memuat siklus...' : 'Pilih siklus'}</option>}
-            {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name || cycle.nama || `Siklus ${cycle.id}`} · {cycle.tahun}</option>)}
+            {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name || cycle.nama || `Siklus ${cycle.id}`} | {cycle.tahun}</option>)}
           </select>
           {cyclesLoading && <span className="hidden xl:inline-flex"><LoadingProgress progress={0} label="Memuat" /></span>}
         </label>
 
-        <button type="button" aria-label="Pesan" className="relative shrink-0 rounded-full bg-white p-2 text-slate-600 shadow-sm hover:bg-emerald-50 hover:text-emerald-700 sm:p-2.5">
+        <button type="button" aria-label="Pesan" className="relative hidden shrink-0 rounded-full bg-white p-2 text-slate-600 shadow-sm ring-1 ring-slate-200/70 transition-colors hover:bg-emerald-50 hover:text-emerald-700 sm:inline-flex sm:p-2.5">
           <Mail className="h-4 w-4" />
         </button>
         {/* Notification bell */}
-        <button aria-label="Notifikasi" className="relative shrink-0 rounded-full bg-white p-2 text-slate-600 shadow-sm hover:bg-emerald-50 hover:text-emerald-700 sm:p-2.5">
+        <button aria-label="Notifikasi" className="relative shrink-0 rounded-full bg-white p-2 text-slate-600 shadow-sm ring-1 ring-slate-200/70 transition-colors hover:bg-emerald-50 hover:text-emerald-700 sm:p-2.5">
           <Bell className="w-4 h-4" />
           <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-1.5 right-1.5" />
         </button>
@@ -127,3 +121,4 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
     </header>
   );
 }
+

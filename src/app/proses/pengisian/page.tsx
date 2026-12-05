@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { AlertCircle, Check, Eye, Loader2, Pencil, X } from 'lucide-react';
+import { AlertCircle, Check, ClipboardCheck, Eye, Loader2, Pencil, RefreshCw, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
 import { Capaian, Perencanaan, Pengisian, PengukuranGrouped, Standar, Target } from '@/types';
@@ -54,8 +54,24 @@ export default function PengisianPage() {
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [currentUserName, setCurrentUserName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadingPengisian, setLoadingPengisian] = useState(false);
+  const pengisianRequestId = useRef(0);
   const [loadProgress, setLoadProgress] = useState(0);
   const [error, setError] = useState('');
+
+  const fetchPengisianForPlan = useCallback(async (planId: number) => {
+    const requestId = ++pengisianRequestId.current;
+    const cached = api.getCached<Pengisian[]>('pengisian');
+    setPengisian(cached?.filter((item) => item.perencanaan_id === planId) || []);
+    setLoadingPengisian(true);
+    try {
+      const data = await api.getPengisian(planId);
+      if (requestId === pengisianRequestId.current) setPengisian(data);
+      return data;
+    } finally {
+      if (requestId === pengisianRequestId.current) setLoadingPengisian(false);
+    }
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -84,25 +100,32 @@ export default function PengisianPage() {
         settled += 1;
         setLoadProgress(Math.round((settled / 5) * 100));
       });
-      const [planData, pengisianData, moduleData, standardData, targetData] = await Promise.all([
-        track(api.getPerencanaan()), track(api.getPengisian()), track(api.getPengukuranGrouped()), track(api.getStandar()), track(api.getTarget()),
-      ]);
+      const standardsRequest = track(api.getStandar()).then(setStandards, () => undefined);
+      const plansRequest = track(api.getPerencanaan());
+      const modulesRequest = track(api.getPengukuranGrouped());
+      const planData = await plansRequest;
       setPlans(planData);
-      setPengisian(pengisianData);
-      setModules(moduleData);
-      setStandards(standardData);
-      setTargets(targetData);
       const cyclePlans = planData.filter((item) => String(item.siklus_id) === defaultSiklusId);
       const firstPlan = cyclePlans.find((item) => item.active === 'Ya') || cyclePlans[0];
       if (firstPlan) {
         setSelectedAuditee(String(firstPlan.audity_id));
       }
+      const pengisianRequest = firstPlan ? track(fetchPengisianForPlan(firstPlan.id)) : Promise.resolve([] as Pengisian[]);
+      const targetYear = firstPlan?.siklus?.tahun || firstPlan?.tahun;
+      const targetsRequest = track(api.getTarget(undefined, targetYear));
+      const [moduleData, targetData] = await Promise.all([modulesRequest, targetsRequest]);
+      setModules(moduleData);
+      setTargets(targetData);
+      await pengisianRequest;
+      // Data tabel (termasuk halaman pertama) siap tanpa menunggu daftar standar untuk filter.
+      setLoading(false);
+      void standardsRequest;
     } catch {
       setError('Gagal memuat data borang audit. Silakan coba muat ulang.');
     } finally {
       setLoading(false);
     }
-  }, [defaultSiklusId]);
+  }, [defaultSiklusId, fetchPengisianForPlan]);
 
   useEffect(() => { void loadData(); }, [loadData]);
   useEffect(() => {
@@ -169,14 +192,24 @@ export default function PengisianPage() {
   const rows = useMemo<BorangRow[]>(() => {
     if (!selectedPlan || allowedKategoriIds.length === 0) return [];
     const year = String(selectedPlan.siklus?.tahun || selectedPlan.tahun || '');
+    const pengisianByModul = new Map<number, Pengisian>();
+    pengisian.forEach((entry) => {
+      if (entry.perencanaan_id !== selectedPlan.id) return;
+      const modulId = entry.modul_id || entry.modul?.id;
+      if (modulId && !pengisianByModul.has(modulId)) pengisianByModul.set(modulId, entry);
+    });
+    const targetByIndikator = new Map<number, Target>();
+    targets.forEach((entry) => {
+      if (String(entry.tahun) === year && !targetByIndikator.has(entry.indikator_id)) targetByIndikator.set(entry.indikator_id, entry);
+    });
     return modules
       .filter((item) => allowedKategoriIds.includes(item.kategori_id))
       .filter((item) => selectedKategori === 'semua' || String(item.kategori_id) === selectedKategori)
       .filter((item) => selectedStandar === 'semua' || String(item.indikator?.standard_id || item.indikator?.standar_id || '') === selectedStandar)
       .filter((item) => item.active !== 'Tidak')
       .map((modul) => {
-        const pengisianRow = pengisian.find((entry) => entry.perencanaan_id === selectedPlan.id && (entry.modul_id === modul.modul_id || entry.modul?.id === modul.modul_id));
-        const target = pengisianRow?.target || targets.find((entry) => entry.indikator_id === modul.indikator_id && String(entry.tahun) === year);
+        const pengisianRow = pengisianByModul.get(modul.modul_id);
+        const target = pengisianRow?.target || targetByIndikator.get(modul.indikator_id);
         return { modul, pengisian: pengisianRow, target, capaians: modul.capaians || [] };
       })
       .filter((row) => {
@@ -299,18 +332,28 @@ export default function PengisianPage() {
   return (
     <DashboardLayout>
       <div className="space-y-4">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-slate-800">{isAuditee ? (phase === 'remedial' ? 'RTM' : 'Pengisian Borang') : isAuditor ? 'Desk Evaluasi' : userRole === 'admin' ? 'Set Instrumen' : 'Desk Evaluasi / Borang'}</h2>
-            <p className="text-xs text-slate-500 mt-1">{selectedPlan ? isAuditee && phase === 'fill'
-              ? `Masa Pengisian Borang: ${formatDate(selectedPlan.pengisian_borang)}${selectedPlan.pengisian_borang1 ? ` s.d. ${formatDate(selectedPlan.pengisian_borang1)}` : ''}`
-              : isAuditee && phase === 'remedial'
-                ? `Masa RTM: ${formatDate(selectedPlan.remidial)}${selectedPlan.remidial1 ? ` s.d. ${formatDate(selectedPlan.remidial1)}` : ''}`
-                : isAuditor ? `Masa Desk Evaluasi: ${formatDate(selectedPlan.desk_evaluasi)}${selectedPlan.desk_evaluasi1 ? ` s.d. ${formatDate(selectedPlan.desk_evaluasi1)}` : ''}`
-                  : `${getCycleName(selectedPlan)} | ${selectedPlan.siklus?.tahun || selectedPlan.tahun || ''}`
-              : 'Pilih auditee dan siklus perencanaan audit'}</p>
+        <div className="flex items-start justify-between gap-2 px-1 py-1 md:items-center">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 rounded-xl bg-emerald-50 p-2.5 text-emerald-700"><ClipboardCheck className="h-5 w-5" /></span>
+            <div>
+              <h2 className="text-xl font-bold text-slate-800">{isAuditee ? (phase === 'remedial' ? 'RTM' : 'Pengisian Borang') : isAuditor ? 'Desk Evaluasi' : userRole === 'admin' ? 'Set Instrumen' : 'Desk Evaluasi / Borang'}</h2>
+              <p className="mt-1 text-xs text-slate-500">{selectedPlan ? isAuditee && phase === 'fill'
+                ? `Masa Pengisian Borang: ${formatDate(selectedPlan.pengisian_borang)}${selectedPlan.pengisian_borang1 ? ` s.d. ${formatDate(selectedPlan.pengisian_borang1)}` : ''}`
+                : isAuditee && phase === 'remedial'
+                  ? `Masa RTM: ${formatDate(selectedPlan.remidial)}${selectedPlan.remidial1 ? ` s.d. ${formatDate(selectedPlan.remidial1)}` : ''}`
+                  : isAuditor ? `Masa Desk Evaluasi: ${formatDate(selectedPlan.desk_evaluasi)}${selectedPlan.desk_evaluasi1 ? ` s.d. ${formatDate(selectedPlan.desk_evaluasi1)}` : ''}`
+                    : `${getCycleName(selectedPlan)} | ${selectedPlan.siklus?.tahun || selectedPlan.tahun || ''}`
+                : 'Pilih auditee dan siklus perencanaan audit'}</p>
+            </div>
           </div>
-          {selectedPlan && <span className="text-xs font-semibold text-slate-600">{phase === 'fill' ? 'Masa Pengisian Borang' : phase === 'remedial' ? 'Masa RTM' : phase === 'auditor-edit' ? 'Masa Desk Evaluasi' : selectedPlan.status || 'Hanya lihat'}</span>}
+          <div className="flex shrink-0 items-center gap-2 self-start md:self-center">
+            {(loading || loadingPengisian) && <div className="flex items-center gap-1.5 text-[10px] text-slate-500" role="status" aria-live="polite" aria-label={`Memuat data ${loadProgress}%`}>
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+              <span>{loadProgress}%</span>
+              <span className="h-1.5 w-10 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-600 transition-all" style={{ width: `${loadProgress}%` }} /></span>
+            </div>}
+            {selectedPlan && <button type="button" onClick={() => void loadData()} disabled={loading || loadingPengisian} title="Muat ulang data" aria-label="Muat ulang data borang" className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading || loadingPengisian ? 'animate-spin text-emerald-600' : ''}`} /></button>}
+          </div>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1.3fr] items-center gap-3">
@@ -319,6 +362,9 @@ export default function PengisianPage() {
             setSelectedAuditee(nextAuditee);
             setSelectedKategori('semua');
             setCurrentPage(1);
+            const plansForNextAuditee = plans.filter((item) => String(item.audity_id) === nextAuditee && String(item.siklus_id) === defaultSiklusId);
+            const nextPlan = plansForNextAuditee.find((item) => item.active === 'Ya') || plansForNextAuditee[0];
+            if (nextPlan) void fetchPengisianForPlan(nextPlan.id);
           }} className="w-full px-3 py-2.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-700 focus:border-emerald-500 focus:outline-none">
             <option value="">Pilih auditee</option>
             {auditeeOptions.map((item) => <option key={item.audity_id} value={item.audity_id}>{getAuditeeName(item)}</option>)}
@@ -336,30 +382,22 @@ export default function PengisianPage() {
         {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2"><AlertCircle className="w-4 h-4" />{error}</div>}
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <h3 className="text-sm font-semibold text-slate-700">Sheet</h3>
-              {loading ? <div className="flex items-center gap-2 text-[11px] text-slate-500" role="status" aria-live="polite">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                <span>Memuat data {loadProgress}%</span>
-                <span className="w-20 h-1.5 rounded-full bg-slate-100 overflow-hidden"><span className="block h-full rounded-full bg-blue-600 transition-all" style={{ width: `${loadProgress}%` }} /></span>
-              </div> : error ? <span className="text-[11px] text-amber-600">Data belum berhasil diperbarui</span> : null}
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-3 text-[11px] text-slate-600">
-              <div className="min-w-32">Pengisian: <strong>{formatPercent(completion)}</strong><div className="h-1.5 mt-1 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-blue-600" style={{ width: `${completion}%` }} /></div></div>
-              <div className="min-w-32">Tercapai: <strong>{formatPercent(achieved)}</strong><div className="h-1.5 mt-1 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-blue-600" style={{ width: `${achieved}%` }} /></div></div>
-              <span className="whitespace-nowrap">Jumlah isian: <strong className="text-slate-800">{rows.length}</strong></span>
-              <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-medium text-slate-600">Pengisian
-                <select value={fillFilter} onChange={(event) => { setFillFilter(event.target.value as typeof fillFilter); setCurrentPage(1); }} className="px-2 py-1 rounded-lg bg-white text-xs text-slate-700 focus:outline-none">
+          <div className="px-4 py-3 border-b border-slate-100">
+            <div className="flex w-full min-w-0 flex-nowrap items-center justify-start gap-2 overflow-x-auto text-[11px] text-slate-600 lg:justify-end">
+              <div className="w-28 shrink-0">Pengisian: <strong>{formatPercent(completion)}</strong><div className="mt-1 h-1.5 w-full rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-blue-600" style={{ width: `${completion}%` }} /></div></div>
+              <div className="w-28 shrink-0">Tercapai: <strong>{formatPercent(achieved)}</strong><div className="mt-1 h-1.5 w-full rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-blue-600" style={{ width: `${achieved}%` }} /></div></div>
+              <span className="shrink-0 whitespace-nowrap px-1">Jumlah isian: <strong className="text-slate-800">{rows.length}</strong></span>
+              <label className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-2 py-1.5 text-[11px] font-medium text-slate-600">Pengisian
+                <select value={fillFilter} onChange={(event) => { setFillFilter(event.target.value as typeof fillFilter); setCurrentPage(1); }} className="w-24 rounded-lg bg-white px-1 py-1 text-xs text-slate-700 focus:outline-none">
                   <option value="semua">Semua</option><option value="sudah">Sudah Diisi</option><option value="belum">Belum Diisi</option>
                 </select>
               </label>
-              <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-medium text-slate-600">Capaian
-                <select value={achievementFilter} onChange={(event) => { setAchievementFilter(event.target.value as typeof achievementFilter); setCurrentPage(1); }} className="px-2 py-1 rounded-lg bg-white text-xs text-slate-700 focus:outline-none">
+              <label className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-2 py-1.5 text-[11px] font-medium text-slate-600">Capaian
+                <select value={achievementFilter} onChange={(event) => { setAchievementFilter(event.target.value as typeof achievementFilter); setCurrentPage(1); }} className="w-24 rounded-lg bg-white px-1 py-1 text-xs text-slate-700 focus:outline-none">
                   <option value="semua">Semua</option><option value="tercapai">Tercapai</option><option value="belum">Belum Tercapai</option>
                 </select>
               </label>
-              <select aria-label="Status koreksi" value={selectedPlan?.status === 'Sudah Dikoreksi' ? 'Sudah Dikoreksi' : 'Belum Dikoreksi'} onChange={(event) => void updateDeskStatus(event.target.value as 'Belum Dikoreksi' | 'Sudah Dikoreksi')} disabled={!canUpdateDeskStatus || savingStatus} className="px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-600 bg-white disabled:cursor-not-allowed disabled:opacity-70"><option value="Belum Dikoreksi">Belum Dikoreksi</option><option value="Sudah Dikoreksi">Sudah Dikoreksi</option></select>
+              <select aria-label="Status koreksi" value={selectedPlan?.status === 'Sudah Dikoreksi' ? 'Sudah Dikoreksi' : 'Belum Dikoreksi'} onChange={(event) => void updateDeskStatus(event.target.value as 'Belum Dikoreksi' | 'Sudah Dikoreksi')} disabled={!canUpdateDeskStatus || savingStatus} className="w-36 shrink-0 rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs text-slate-600 disabled:cursor-not-allowed disabled:opacity-70"><option value="Belum Dikoreksi">Belum Dikoreksi</option><option value="Sudah Dikoreksi">Sudah Dikoreksi</option></select>
             </div>
           </div>
           <div className="max-h-[65vh] overflow-auto">
@@ -370,7 +408,7 @@ export default function PengisianPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {loading ? <tr><td colSpan={10} className="py-14 text-center text-slate-400"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600" />Memuat sheet borang...</td></tr>
+                {(loading && (!modules.length || !selectedPlan)) || (loadingPengisian && !pengisian.some((entry) => entry.perencanaan_id === selectedPlan?.id)) ? <tr><td colSpan={10} className="py-14 text-center text-slate-400"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600" />Menyiapkan data halaman pertama...</td></tr>
                   : !selectedPlan ? <tr><td colSpan={10} className="py-14 text-center text-slate-500">Belum ada perencanaan untuk auditee ini.</td></tr>
                   : allowedKategoriIds.length === 0 ? <tr><td colSpan={10} className="py-14 text-center text-slate-500">Modul AMI belum ditentukan pada Perencanaan audit ini.</td></tr>
                   : rows.length === 0 ? <tr><td colSpan={10} className="py-14 text-center text-slate-500">Tidak ada instrumen untuk filter yang dipilih.</td></tr>

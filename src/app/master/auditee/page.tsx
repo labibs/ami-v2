@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -17,11 +17,14 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Audity } from '@/types';
+import Pagination from '@/components/Pagination';
 
 export default function AuditeeePage() {
   const [data, setData] = useState<Audity[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'semua' | 'aktif' | 'nonaktif'>('semua');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
@@ -153,6 +156,9 @@ export default function AuditeeePage() {
     const isActive = (item?.active ?? 'Ya') === 'Ya';
     return statusFilter === 'aktif' ? isActive : !isActive;
   });
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedData = filteredData.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize);
 
   return (
     <DashboardLayout>
@@ -201,7 +207,7 @@ export default function AuditeeePage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative w-full max-w-sm">
             <input type="text" placeholder="Cari nama, inisial, atau deskripsi..."
-              value={search} onChange={e => setSearch(e.target.value)}
+              value={search} onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
               className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:outline-none" />
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           </div>
@@ -221,7 +227,7 @@ export default function AuditeeePage() {
               Status
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'semua' | 'aktif' | 'nonaktif')}
+                onChange={(e) => { setStatusFilter(e.target.value as 'semua' | 'aktif' | 'nonaktif'); setCurrentPage(1); }}
                 className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:border-emerald-500 focus:outline-none"
               >
                 <option value="semua">Semua status</option>
@@ -257,9 +263,9 @@ export default function AuditeeePage() {
                       {search ? `Tidak ada hasil untuk "${search}"` : 'Klik "Tambah Auditee" untuk menambahkan.'}
                     </p>
                   </td></tr>
-                ) : filteredData.map((item, idx) => (
+                ) : paginatedData.map((item, idx) => (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3.5 px-4 text-center text-slate-400 font-medium">{idx + 1}</td>
+                    <td className="py-3.5 px-4 text-center text-slate-400 font-medium">{(safeCurrentPage - 1) * pageSize + idx + 1}</td>
                     <td className="py-3.5 px-4 font-bold text-slate-800">{item.name}</td>
                     <td className="py-3.5 px-4">
                       {item.inisial
@@ -302,6 +308,7 @@ export default function AuditeeePage() {
               </tbody>
             </table>
           </div>
+          <Pagination currentPage={safeCurrentPage} totalItems={filteredData.length} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={setPageSize} />
         </div>
 
         {/* Modal */}
@@ -367,3 +374,4 @@ export default function AuditeeePage() {
     </DashboardLayout>
   );
 }
+

@@ -1278,7 +1278,7 @@ class ApiClient {
     }
   }
 
-  async getPengisian(): Promise<Pengisian[]> {
+  async getPengisian(perencanaanId?: number | string): Promise<Pengisian[]> {
     const fallback: Pengisian[] = [
       {
         id: 1,
@@ -1305,12 +1305,18 @@ class ApiClient {
     ];
 
     try {
-      const res = await this.request<any>('/proses/pengisian');
+      const query = perencanaanId ? `?perencanaan_id=${encodeURIComponent(String(perencanaanId))}` : '';
+      const res = await this.request<any>(`/proses/pengisian${query}`);
       const data = this.extractArray<Pengisian>(res, fallback);
-      this.setCache('pengisian', data);
+      if (!perencanaanId) this.setCache('pengisian', data);
       return data;
     } catch {
-      return this.getCached<Pengisian[]>('pengisian') || fallback;
+      const cached = this.getCached<Pengisian[]>('pengisian');
+      if (perencanaanId) {
+        const source = cached || fallback;
+        return source.filter((item) => String(item.perencanaan_id) === String(perencanaanId));
+      }
+      return cached || fallback;
     }
   }
 

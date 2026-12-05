@@ -17,6 +17,15 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('full');
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 1023px)');
+    const updateViewport = () => setIsMobileViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener('change', updateViewport);
+    return () => mediaQuery.removeEventListener('change', updateViewport);
+  }, []);
 
   useEffect(() => {
     const savedMode = window.localStorage.getItem('ami-sidebar-mode');
@@ -27,6 +36,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     setSidebarMode(mode);
     window.localStorage.setItem('ami-sidebar-mode', mode);
   };
+  const activeSidebarMode = isMobileViewport ? 'full' : sidebarMode;
 
   useEffect(() => {
     // Jika tidak ada token sesi tersimpan, redirect ke login
@@ -46,7 +56,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
       <div className="flex min-h-0 flex-1">
-        <Sidebar mode={sidebarMode} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <Sidebar mode={activeSidebarMode} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
         <div className="flex h-full min-h-0 flex-1 min-w-0 flex-col">
           <Navbar sidebarMode={sidebarMode} onSidebarModeChange={changeSidebarMode} onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
@@ -58,10 +68,12 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         </div>
       </div>
 
-      <footer className="mx-2 mb-2 flex shrink-0 flex-col items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 text-xs text-slate-600 shadow-sm sm:flex-row sm:px-5">
-          <p>© {new Date().getFullYear()} AMI - UNUGHA. Lembaga Penjaminan Mutu.</p>
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-          <span className="transition-colors hover:text-slate-800">Universitas Nahdlatul Ulama Al Ghazali Cilacap</span>
+      <footer className="mx-2 mb-2 flex shrink-0 flex-row items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/90 px-3 py-2.5 text-[10px] text-slate-500 shadow-sm sm:px-4 sm:text-[11px] md:px-5">
+        <p className="md:hidden">AMI UNUGHA | {new Date().getFullYear()}</p>
+        <a href="https://sakte.id" target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 transition-colors hover:text-emerald-900 md:hidden">sakte.id</a>
+        <p className="hidden md:block">{'\u00a9'} {new Date().getFullYear()} AMI - UNUGHA. Lembaga Penjaminan Mutu.</p>
+        <div className="hidden items-center gap-4 md:flex">
+          <span>Universitas Nahdlatul Ulama Al Ghazali Cilacap</span>
           <span>Project by <a href="https://sakte.id" target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 transition-colors hover:text-emerald-900">sakte.id</a></span>
         </div>
       </footer>

@@ -254,12 +254,10 @@ export default function AkunPage() {
               className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-rose-500 focus:outline-none" />
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           </div>
-          <div className="flex items-center gap-4 text-xs text-slate-500">
-            <span>Total: <strong className="text-slate-800">{safeData.length}</strong></span>
-            <span className="text-slate-300">|</span>
-            <span>Aktif: <strong className="text-emerald-600">{safeData.filter(i => i.active === 'Ya').length}</strong></span>
-            <span className="text-slate-300">|</span>
-            <span>Nonaktif: <strong className="text-rose-600">{safeData.filter(i => i.active !== 'Ya').length}</strong></span>
+          <div className="grid w-full grid-cols-3 divide-x divide-slate-200 text-center text-[10px] text-slate-500 sm:flex sm:w-auto sm:items-center sm:gap-4 sm:divide-x-0 sm:text-xs">
+            <span className="whitespace-nowrap px-1 sm:px-0">Total: <strong className="text-slate-800">{safeData.length}</strong></span>
+            <span className="whitespace-nowrap px-1 sm:px-0">Aktif: <strong className="text-emerald-600">{safeData.filter(i => i.active === 'Ya').length}</strong></span>
+            <span className="whitespace-nowrap px-1 sm:px-0">Nonaktif: <strong className="text-rose-600">{safeData.filter(i => i.active !== 'Ya').length}</strong></span>
           </div>
         </div>
 

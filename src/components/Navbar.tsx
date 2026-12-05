@@ -38,8 +38,8 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 relative mx-2 mt-4 flex shrink-0 items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 shadow-sm backdrop-blur-md lg:z-[60] lg:pl-9">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-30 relative mx-2 mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 px-3 py-3 shadow-sm backdrop-blur-md sm:px-4 lg:z-[60] lg:pl-9 xl:flex-nowrap">
+      <div className="flex w-full min-w-0 items-center gap-3 xl:w-auto">
         <div className={`absolute ${sidebarMode === 'hidden' ? '-left-2' : '-left-6'} top-1/2 z-10 hidden -translate-y-1/2 lg:block`}>
           <button
             type="button"
@@ -76,7 +76,7 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
         >
           <Menu className="w-5 h-5" />
         </button>
-        <div className="relative w-48 sm:w-56 lg:w-64">
+        <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none lg:w-64">
           <input
             type="text"
             placeholder="Cari data..."
@@ -86,21 +86,21 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
         </div>
       </div>
 
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+      <div className="flex w-full min-w-0 items-center justify-end gap-1.5 sm:gap-2 xl:w-auto xl:gap-3">
+        <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600 sm:gap-2">
           <span className="hidden sm:inline">Siklus</span>
-          <select aria-label="Pilih siklus" value={defaultSiklusId} onChange={(event) => setDefaultSiklusId(event.target.value)} className="max-w-44 sm:max-w-56 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[11px] font-semibold text-emerald-800 focus:outline-none focus:border-emerald-500">
+          <select aria-label="Pilih siklus" value={defaultSiklusId} onChange={(event) => setDefaultSiklusId(event.target.value)} className="min-w-0 max-w-[38vw] truncate px-2 py-2 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[10px] sm:max-w-56 sm:px-2.5 sm:text-[11px] font-semibold text-emerald-800 focus:outline-none focus:border-emerald-500">
             {!defaultSiklusId && <option value="">{cyclesLoading ? 'Memuat siklus...' : 'Pilih siklus'}</option>}
             {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name || cycle.nama || `Siklus ${cycle.id}`} · {cycle.tahun}</option>)}
           </select>
           {cyclesLoading && <span className="hidden xl:inline-flex"><LoadingProgress progress={0} label="Memuat" /></span>}
         </label>
 
-        <button type="button" aria-label="Pesan" className="relative rounded-full bg-white p-2.5 text-slate-600 shadow-sm hover:bg-emerald-50 hover:text-emerald-700">
+        <button type="button" aria-label="Pesan" className="relative shrink-0 rounded-full bg-white p-2 text-slate-600 shadow-sm hover:bg-emerald-50 hover:text-emerald-700 sm:p-2.5">
           <Mail className="h-4 w-4" />
         </button>
         {/* Notification bell */}
-        <button aria-label="Notifikasi" className="relative rounded-full bg-white p-2.5 text-slate-600 shadow-sm hover:bg-emerald-50 hover:text-emerald-700">
+        <button aria-label="Notifikasi" className="relative shrink-0 rounded-full bg-white p-2 text-slate-600 shadow-sm hover:bg-emerald-50 hover:text-emerald-700 sm:p-2.5">
           <Bell className="w-4 h-4" />
           <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-1.5 right-1.5" />
         </button>
@@ -109,7 +109,7 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
         <Link
           href="/profile"
           aria-label="Buka profil pengguna"
-          className="flex min-w-10 items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1.5 pl-1.5 pr-3 shadow-sm transition-colors hover:bg-slate-50 md:min-w-[220px] xl:min-w-[235px]"
+          className="flex min-w-10 shrink-0 items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1.5 pl-1.5 pr-2 shadow-sm transition-colors hover:bg-slate-50 sm:pr-3 md:min-w-[220px] xl:min-w-[235px]"
         >
           <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-xs shadow-sm">
             {currentUser?.name?.charAt(0) || 'U'}

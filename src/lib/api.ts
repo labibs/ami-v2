@@ -1143,6 +1143,9 @@ class ApiClient {
   // PROSES AMI
   // ==========================================
   async getPerencanaan(search?: string, siklusId?: number | string, audityId?: number | string): Promise<Perencanaan[]> {
+    const currentUser = this.getCurrentUser();
+    const role = currentUser?.hak_akses?.toLowerCase() || 'unknown';
+    const scopedCacheKey = `perencanaan:${role}:${currentUser?.id ?? 'unknown'}`;
     const fallback: Perencanaan[] = [
       {
         id: 1,
@@ -1166,10 +1169,16 @@ class ApiClient {
       const res = await this.request<any>(`/proses/perencanaan${qs}`);
       if (res?.success === false) throw new Error(res.message || 'Gagal memuat perencanaan.');
       const data = this.extractArray<Perencanaan>(res, []);
-      if (!search && !siklusId && !audityId) this.setCache('perencanaan', data);
+      if (!search && !siklusId && !audityId) {
+        this.setCache(scopedCacheKey, data);
+        if (role === 'admin') this.setCache('perencanaan', data);
+      }
       return data;
     } catch {
-      return (!search && !siklusId && !audityId && this.getCached<Perencanaan[]>('perencanaan')) || fallback;
+      if (search || siklusId || audityId) return [];
+      return this.getCached<Perencanaan[]>(scopedCacheKey)
+        || (role === 'admin' ? this.getCached<Perencanaan[]>('perencanaan') : null)
+        || (role === 'admin' ? fallback : []);
     }
   }
 
@@ -1303,6 +1312,50 @@ class ApiClient {
     } catch {
       return this.getCached<Pengisian[]>('pengisian') || fallback;
     }
+  }
+
+  async updateAuditeePengisian(perencanaanId: number, modulId: number, data: {
+    capaian_id: number | null; kinerja: string; ukuran: string; satuan: string;
+    dokumen: string; catatan_auditee: string; target_id: number | null;
+  }): Promise<{ success: boolean; message: string; data?: Pengisian }> {
+    const res = await this.request<{ success: boolean; message: string; data?: Pengisian }>(
+      `/proses/perencanaan/${perencanaanId}/pengisian/${modulId}`,
+      { method: 'PUT', body: JSON.stringify(data) },
+    );
+    this.invalidateCache('pengisian');
+    return res;
+  }
+
+  async updateAuditorCatatan(perencanaanId: number, modulId: number, catatan: string): Promise<{ success: boolean; message: string }> {
+    const res = await this.request<{ success: boolean; message: string }>(
+      `/proses/perencanaan/${perencanaanId}/pengisian/${modulId}`,
+      { method: 'PUT', body: JSON.stringify({ catatan_auditor: catatan }) },
+    );
+    this.invalidateCache('pengisian');
+    return res;
+  }
+
+  async updateDeskEvaluationStatus(perencanaanId: number, status: 'Belum Dikoreksi' | 'Sudah Dikoreksi'): Promise<{ success: boolean; message: string }> {
+    return this.request<{ success: boolean; message: string }>(
+      `/proses/perencanaan/${perencanaanId}/desk-status`,
+      { method: 'PUT', body: JSON.stringify({ status }) },
+    );
+  }
+
+  async updateAuditorVisitasi(perencanaanId: number, modulId: number, data: {
+    kts_obs?: string | null; catatan_lapangan?: string | null;
+  }): Promise<{ success: boolean; message: string }> {
+    return this.request<{ success: boolean; message: string }>(
+      `/proses/visitasi/${perencanaanId}/${modulId}`,
+      { method: 'PUT', body: JSON.stringify(data) },
+    );
+  }
+
+  async updateAuditorVisitasiStatus(perencanaanId: number, status_visitasi: 'Oke' | 'Belum'): Promise<{ success: boolean; message: string }> {
+    return this.request<{ success: boolean; message: string }>(
+      `/proses/perencanaan/${perencanaanId}/visitasi-status`,
+      { method: 'PUT', body: JSON.stringify({ status_visitasi }) },
+    );
   }
 
   async getVisitasi(): Promise<Visitasi[]> {

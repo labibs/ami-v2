@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { SidebarMode } from '@/components/DashboardLayout';
+import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
 
 interface SidebarProps {
   mode: SidebarMode;
@@ -51,6 +52,35 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
     laporan: pathname.startsWith('/laporan'),
   });
   const [helpOpen, setHelpOpen] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
+  const [isRtmPeriod, setIsRtmPeriod] = useState(false);
+  const defaultSiklusId = useDefaultSiklus();
+  useEffect(() => {
+    setRole(api.getCurrentUser()?.hak_akses || null);
+  }, []);
+  const isAdmin = role?.toLowerCase() === 'admin';
+  const isAuditee = role?.toLowerCase() === 'auditee';
+  useEffect(() => {
+    let cancelled = false;
+    if (!isAuditee) {
+      setIsRtmPeriod(false);
+      return () => { cancelled = true; };
+    }
+    void api.getPerencanaan().then((plans) => {
+      if (cancelled) return;
+      const cyclePlans = plans.filter((plan) => !defaultSiklusId || String(plan.siklus_id) === defaultSiklusId);
+      const plan = cyclePlans.find((item) => item.active === 'Ya') || cyclePlans[0];
+      if (!plan?.remidial) { setIsRtmPeriod(false); return; }
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const start = plan.remidial.slice(0, 10);
+      const end = (plan.remidial1 || plan.remidial).slice(0, 10);
+      setIsRtmPeriod(today >= start && today <= end);
+    }).catch(() => { if (!cancelled) setIsRtmPeriod(false); });
+    return () => { cancelled = true; };
+  }, [isAuditee, defaultSiklusId]);
+  const processFormLabel = isAuditee ? (isRtmPeriod ? 'RTM' : 'Pengisian Borang')
+    : isAdmin ? 'Set Instrumen' : role?.toLowerCase() === 'auditor' ? 'Desk Evaluasi' : 'Desk Evaluasi / Borang';
 
   const toggleSubmenu = (menu: string) => {
     setOpenMenus((prev) => ({
@@ -146,6 +176,7 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
             </Link>
 
             {/* Master Data */}
+            {isAdmin && <>
             <div>
               <button
                 type="button"
@@ -216,7 +247,10 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
               )}
             </div>
 
+            </>}
+
             {/* Persiapan AMI */}
+            {isAdmin && <>
             <div>
               <button
                 type="button"
@@ -309,6 +343,8 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
               )}
             </div>
 
+            </>}
+
             {/* Proses AMI */}
             <div>
               <button
@@ -345,14 +381,14 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
                   </Link>
                   <Link
                     href="/proses/pengisian"
-                    title={compact ? 'Desk Evaluasi / Borang' : undefined}
+                    title={compact ? processFormLabel : undefined}
                     className={`flex ${compact ? 'justify-center' : ''} px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                       isLinkActive('/proses/pengisian')
                         ? 'text-emerald-600 bg-emerald-50'
                         : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
                     }`}
                   >
-                    {compact ? React.createElement(childIcons['/proses/pengisian'], { className: 'w-4 h-4' }) : 'Desk Evaluasi / Borang'}
+                    {compact ? React.createElement(isAuditee && isRtmPeriod ? RotateCcw : childIcons['/proses/pengisian'], { className: 'w-4 h-4' }) : processFormLabel}
                   </Link>
                   <Link
                     href="/proses/visitasi"

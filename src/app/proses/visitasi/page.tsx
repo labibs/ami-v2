@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import Pagination from '@/components/Pagination';
 import LoadingProgress from '@/components/LoadingProgress';
@@ -10,6 +10,7 @@ import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
 import { Perencanaan, Pengisian, PengukuranGrouped, Standar, Visitasi } from '@/types';
 
 type VisitasiRow = { modul: PengukuranGrouped; visitasi?: Visitasi; pengisian?: Pengisian };
+type VisitasiEdit = { kts_obs?: string | null; catatan_lapangan?: string | null };
 
 const planKategoriIds = (plan?: Perencanaan): number[] => {
   const raw = plan?.kategori_id;
@@ -36,10 +37,26 @@ export default function VisitasiPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailRow, setDetailRow] = useState<VisitasiRow | null>(null);
+  const [visitEdits, setVisitEdits] = useState<Record<number, VisitasiEdit>>({});
+  const [savingVisitRows, setSavingVisitRows] = useState<Record<string, boolean>>({});
+  const noteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const [userRole, setUserRole] = useState('');
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [savingVisitasiStatus, setSavingVisitasiStatus] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState(0);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const user = api.getCurrentUser();
+    setUserRole(user?.hak_akses?.toLowerCase() || '');
+    setCurrentUserId(user?.id ?? null);
+  }, []);
+
+  useEffect(() => () => {
+    Object.values(noteTimers.current).forEach((timer) => clearTimeout(timer));
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -102,6 +119,69 @@ export default function VisitasiPage() {
     () => plansForAuditee.find((item) => item.active === 'Ya') || plansForAuditee[0],
     [plansForAuditee],
   );
+  const isAuditor = userRole === 'auditor';
+  const visitToday = new Date();
+  const visitTodayKey = `${visitToday.getFullYear()}-${String(visitToday.getMonth() + 1).padStart(2, '0')}-${String(visitToday.getDate()).padStart(2, '0')}`;
+  const isVisitasiPeriod = Boolean(selectedPlan?.pelaksanaan)
+    && visitTodayKey >= (selectedPlan?.pelaksanaan || '').slice(0, 10)
+    && visitTodayKey <= (selectedPlan?.pelaksanaan1 || selectedPlan?.pelaksanaan || '').slice(0, 10);
+  const canEditVisitasi = isAuditor && isVisitasiPeriod
+    && (selectedPlan?.auditor1 === currentUserId || selectedPlan?.auditor2 === currentUserId);
+  const updateVisitasiStatus = async (status: 'Oke' | 'Belum') => {
+    if (!selectedPlan || !canEditVisitasi) return;
+    setSavingVisitasiStatus(true);
+    try {
+      await api.updateAuditorVisitasiStatus(selectedPlan.id, status);
+      const nextPlans = plans.map((plan) => plan.id === selectedPlan.id ? { ...plan, status_visitasi: status } : plan);
+      setPlans(nextPlans);
+      api.setCache(`perencanaan:${userRole}:${currentUserId ?? 'unknown'}`, nextPlans);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memperbarui status Visitasi.');
+    } finally {
+      setSavingVisitasiStatus(false);
+    }
+  };
+  const visitRowKey = (row: VisitasiRow) => `${selectedPlan?.id ?? 0}:${row.modul.modul_id}`;
+  const visitValue = (row: VisitasiRow, field: keyof VisitasiEdit): string => {
+    const edit = visitEdits[visitRowKey(row)];
+    if (field in (edit || {})) return edit?.[field] ?? '';
+    if (field === 'kts_obs') {
+      const stored = row.pengisian?.kts_obs || row.visitasi?.temuan_kts_obs || '';
+      return stored.startsWith('KTS') ? 'KTS' : stored === 'Sesuai' ? 'OK' : stored;
+    }
+    return row.visitasi?.catatan_lapangan || row.pengisian?.catatan_lapangan || '';
+  };
+  const persistVisitasiField = async (row: VisitasiRow, field: keyof VisitasiEdit, value: string) => {
+    if (!selectedPlan || !canEditVisitasi) return;
+    const key = visitRowKey(row);
+    const patch = { [field]: value || null } as VisitasiEdit;
+    setVisitEdits((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
+    setSavingVisitRows((current) => ({ ...current, [key]: true }));
+    try {
+      await api.updateAuditorVisitasi(selectedPlan.id, row.modul.modul_id, patch);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan data visitasi.');
+    } finally {
+      setSavingVisitRows((current) => ({ ...current, [key]: false }));
+    }
+  };
+  const changeVisitNote = (row: VisitasiRow, value: string) => {
+    const key = visitRowKey(row);
+    setVisitEdits((current) => ({ ...current, [key]: { ...current[key], catatan_lapangan: value } }));
+    if (noteTimers.current[key]) clearTimeout(noteTimers.current[key]);
+    noteTimers.current[key] = setTimeout(() => {
+      delete noteTimers.current[key];
+      void persistVisitasiField(row, 'catatan_lapangan', value);
+    }, 600);
+  };
+  const flushVisitNote = (row: VisitasiRow, value: string) => {
+    const key = visitRowKey(row);
+    if (noteTimers.current[key]) {
+      clearTimeout(noteTimers.current[key]);
+      delete noteTimers.current[key];
+    }
+    void persistVisitasiField(row, 'catatan_lapangan', value);
+  };
   useEffect(() => {
     if (!auditeeOptions.some((item) => String(item.audity_id) === selectedAuditee)) setSelectedAuditee(auditeeOptions[0] ? String(auditeeOptions[0].audity_id) : '');
   }, [auditeeOptions, selectedAuditee]);
@@ -155,6 +235,11 @@ export default function VisitasiPage() {
 
   const getAuditeeName = (item: Perencanaan) => item.audity?.name || `Auditee #${item.audity_id}`;
   const getCycleName = (item: Perencanaan) => item.siklus?.name || item.siklus?.nama || `Siklus ${item.siklus_id}`;
+  const formatDate = (value?: string | null) => {
+    if (!value) return '-';
+    const [year, month, day] = value.slice(0, 10).split('-');
+    return year && month && day ? `${day}/${month}/${year}` : value;
+  };
   const exportExcel = () => {
     const escapeCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const reportRows = [
@@ -165,8 +250,8 @@ export default function VisitasiPage() {
         row.modul.kategori?.name || '-',
         row.modul.indikator?.indikator || row.modul.indikator?.nama || '-',
         row.pengisian?.status || 'Belum Diisi',
-        row.visitasi?.temuan_kts_obs || '-',
-        row.visitasi?.catatan_lapangan || '-',
+        visitValue(row, 'kts_obs') || '-',
+        visitValue(row, 'catatan_lapangan') || row.visitasi?.rekomendasi || '-',
         row.visitasi?.rekomendasi || '-',
       ]),
     ];
@@ -184,7 +269,7 @@ export default function VisitasiPage() {
     <DashboardLayout>
       <div className="space-y-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div><h2 className="text-lg font-bold text-slate-800">Pelaksanaan Visitasi</h2><p className="text-xs text-slate-500 mt-1">{selectedPlan ? `${getCycleName(selectedPlan)} · ${selectedPlan.siklus?.tahun || selectedPlan.tahun || ''}` : 'Pilih auditee dan siklus perencanaan audit'}</p></div>
+          <div><h2 className="text-lg font-bold text-slate-800">Pelaksanaan Visitasi</h2><p className="text-xs text-slate-500 mt-1">{selectedPlan ? `Masa Visitasi: ${formatDate(selectedPlan.pelaksanaan)}${selectedPlan.pelaksanaan1 ? ` s.d. ${formatDate(selectedPlan.pelaksanaan1)}` : ''}` : 'Pilih auditee dan siklus perencanaan audit'}</p></div>
           {selectedPlan && <span className="text-xs font-semibold text-slate-600">{selectedPlan.status_visitasi || 'Belum'}</span>}
         </div>
 
@@ -210,11 +295,11 @@ export default function VisitasiPage() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100">
             <div className="flex items-center gap-3"><h3 className="text-sm font-semibold text-slate-700">Aspek Penilaian</h3>{loading && <LoadingProgress progress={loadProgress} label="Memuat data" />}</div>
-            <div className="flex items-center gap-5 text-[11px] text-slate-600"><div className="min-w-32">Tercapai: <strong>{achievedPercent}%</strong><div className="h-1.5 mt-1 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-blue-600" style={{ width: `${achievedPercent}%` }} /></div></div><span className="whitespace-nowrap">Jumlah isian: <strong className="text-slate-800">{rows.length}</strong></span><span className="px-3 py-2 rounded-xl border border-slate-200">{selectedPlan?.status_visitasi || 'Belum'}</span></div>
+            <div className="flex items-center gap-5 text-[11px] text-slate-600"><div className="min-w-32">Tercapai: <strong>{achievedPercent}%</strong><div className="h-1.5 mt-1 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-blue-600" style={{ width: `${achievedPercent}%` }} /></div></div><span className="whitespace-nowrap">Jumlah isian: <strong className="text-slate-800">{rows.length}</strong></span><select aria-label="Status Visitasi" value={selectedPlan?.status_visitasi === 'Oke' ? 'Oke' : 'Belum'} onChange={(event) => void updateVisitasiStatus(event.target.value as 'Oke' | 'Belum')} disabled={!canEditVisitasi || savingVisitasiStatus} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"><option value="Oke">Oke</option><option value="Belum">Belum</option></select></div>
           </div>
           <div className="max-h-[65vh] overflow-auto">
             <table className="w-full min-w-[850px] text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-semibold border-b border-slate-200"><tr><th className="py-3 px-3 w-12 text-center">No</th><th className="py-3 px-3 w-32">Kode</th><th className="py-3 px-3 min-w-72">Instrumen</th><th className="py-3 px-3 text-center">Tercapai</th><th className="py-3 px-3 text-center">KTS / OBS</th><th className="py-3 px-3 min-w-48">Catatan - Catatan</th><th className="py-3 px-3 text-center">Aksi</th></tr></thead>
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-semibold border-b border-slate-200"><tr><th className="py-3 px-3 w-12 text-center">No</th><th className="py-3 px-3 w-32">Kode</th><th className="py-3 px-3 min-w-72">Instrumen</th><th className="py-3 px-3 text-center">Tercapai</th><th className="py-3 px-3 text-center">KTS / OBS</th><th className="py-3 px-3 min-w-48">Catatan Lapangan</th><th className="py-3 px-3 text-center">Aksi</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? <tr><td colSpan={7} className="py-14 text-center text-slate-400"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600" />Memuat data visitasi...</td></tr>
                   : !selectedPlan ? <tr><td colSpan={7} className="py-14 text-center text-slate-500">Belum ada perencanaan untuk auditee ini.</td></tr>
@@ -223,13 +308,16 @@ export default function VisitasiPage() {
                   : paginatedRows.map((row, index) => {
                     const achieved = row.pengisian?.status === 'Tercapai';
                     const visit = row.visitasi;
+                    const rowKey = visitRowKey(row);
+                    const ktsValue = visitValue(row, 'kts_obs');
+                    const noteValue = visitValue(row, 'catatan_lapangan');
                     return <tr key={row.modul.modul_id} className="hover:bg-slate-50/60 align-top">
                       <td className="py-4 px-3 text-center text-slate-500">{(currentPage - 1) * pageSize + index + 1}</td>
                       <td className="py-4 px-3 text-slate-600">{row.modul.indikator?.kode || `IND-${row.modul.indikator_id}`}</td>
                       <td className="py-4 px-3 text-slate-700">{row.modul.indikator?.indikator || row.modul.indikator?.nama || '-'}</td>
                       <td className="py-4 px-3 text-center">{achieved ? <Check className="w-4 h-4 text-emerald-500 mx-auto" /> : <X className="w-4 h-4 text-rose-500 mx-auto" />}</td>
-                      <td className="py-4 px-3 text-center text-slate-600">{visit?.temuan_kts_obs || '-'}</td>
-                      <td className="py-4 px-3 text-slate-600"><div>{visit?.catatan_lapangan || '-'}</div>{visit?.rekomendasi && <div className="text-[11px] text-slate-400 mt-1">{visit.rekomendasi}</div>}</td>
+                      <td className="py-4 px-3 text-center text-slate-600"><select aria-label={`KTS / OBS ${row.modul.indikator?.kode || ''}`} value={ktsValue} disabled={!canEditVisitasi || savingVisitRows[rowKey]} onChange={(event) => void persistVisitasiField(row, 'kts_obs', event.target.value)} className="min-w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"><option value="">Pilih</option><option value="OK">OK</option><option value="OBS">OBS</option><option value="KTS">KTS</option></select></td>
+                      <td className="py-3 px-3 text-slate-600"><textarea aria-label={`Catatan lapangan ${row.modul.indikator?.kode || ''}`} value={noteValue} disabled={!canEditVisitasi} onChange={(event) => changeVisitNote(row, event.target.value)} onBlur={(event) => flushVisitNote(row, event.currentTarget.value)} rows={2} maxLength={5000} placeholder="Catatan lapangan..." className="w-full min-w-56 resize-y rounded-lg border border-slate-200 bg-white p-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500" />{savingVisitRows[rowKey] && <span className="mt-1 block text-[10px] text-sky-600">Menyimpan...</span>}</td>
                       <td className="py-4 px-3 text-center"><button type="button" title="Lihat detail visitasi" onClick={() => setDetailRow(row)} className="p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50"><Eye className="w-4 h-4" /></button></td>
                     </tr>;
                   })}
@@ -239,8 +327,23 @@ export default function VisitasiPage() {
           <Pagination currentPage={currentPage} totalItems={rows.length} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }} />
         </div>
 
-        {detailRow && <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailRow(null); }}><div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-5"><div className="flex justify-between items-start gap-3 mb-4"><div><h3 className="font-bold text-slate-800">Detail Visitasi</h3><p className="text-xs text-slate-500 mt-1">{detailRow.modul.indikator?.kode} · {detailRow.modul.indikator?.indikator}</p></div><button type="button" onClick={() => setDetailRow(null)} aria-label="Tutup" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X className="w-4 h-4" /></button></div><div className="space-y-3 text-xs"><div><p className="font-semibold text-slate-600">Status temuan</p><p className="mt-1 text-slate-700">{detailRow.visitasi?.temuan_kts_obs || 'Belum ada temuan'}</p></div><div><p className="font-semibold text-slate-600">Catatan lapangan</p><p className="mt-1 text-slate-700 whitespace-pre-wrap">{detailRow.visitasi?.catatan_lapangan || '-'}</p></div><div><p className="font-semibold text-slate-600">Rekomendasi tindak lanjut</p><p className="mt-1 text-slate-700 whitespace-pre-wrap">{detailRow.visitasi?.rekomendasi || '-'}</p></div><div><p className="font-semibold text-slate-600">Status visitasi</p><p className="mt-1 text-slate-700">{detailRow.visitasi?.status || 'Belum ada data visitasi'}</p></div></div></div></div>}
-
+        {detailRow && <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailRow(null); }}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl p-6 md:p-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-start gap-3 mb-6"><div><h3 className="font-bold text-slate-800">Detail Visitasi</h3><p className="text-xs text-slate-500 mt-1">{detailRow.modul.indikator?.kode} · {detailRow.modul.indikator?.indikator || detailRow.modul.indikator?.nama}</p></div><button type="button" onClick={() => setDetailRow(null)} aria-label="Tutup" className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X className="w-4 h-4" /></button></div>
+            <div className="grid gap-4 md:grid-cols-2 text-xs">
+              <section className="rounded-xl border border-slate-200 p-4 md:col-span-2"><h4 className="font-semibold text-slate-600 mb-2">Pengukuran</h4><ol className="list-decimal space-y-1 pl-5 text-slate-700">{detailRow.modul.pengukurans.map((item) => <li key={item.id}>{item.pengukuran}</li>)}</ol></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-1">Target</h4><p className="text-slate-700">{detailRow.pengisian?.target ? `${detailRow.pengisian.target.value ?? detailRow.pengisian.target.target ?? '-'}${detailRow.pengisian.target.satuan ? ` ${detailRow.pengisian.target.satuan}` : ''}` : '-'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-1">Capaian</h4><p className="text-slate-700">{detailRow.pengisian?.capaian?.kinerja || detailRow.pengisian?.kinerja || detailRow.pengisian?.capaian?.ukuran || detailRow.pengisian?.ukuran || 'Belum ada capaian'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-1">Bukti</h4>{detailRow.pengisian?.dokumen || detailRow.pengisian?.bukti_link ? <a href={detailRow.pengisian?.dokumen || detailRow.pengisian?.bukti_link} target="_blank" rel="noreferrer" className="break-all text-emerald-700 underline">{detailRow.pengisian?.dokumen || detailRow.pengisian?.bukti_link}</a> : <p className="text-slate-500">Belum ada bukti.</p>}</section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-1">Status KTS / OBS</h4><p className="text-slate-700">{visitValue(detailRow, 'kts_obs') || 'Belum ditentukan'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-2">Catatan Auditor 1</h4><p className="whitespace-pre-wrap text-slate-700">{detailRow.pengisian?.catatan_auditor1 || 'Belum ada catatan.'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-2">Catatan Auditor 2</h4><p className="whitespace-pre-wrap text-slate-700">{detailRow.pengisian?.catatan_auditor2 || 'Belum ada catatan.'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4 md:col-span-2"><h4 className="font-semibold text-slate-600 mb-2">Catatan Lapangan</h4><p className="whitespace-pre-wrap text-slate-700">{visitValue(detailRow, 'catatan_lapangan') || 'Belum ada catatan lapangan.'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-1">Rekomendasi</h4><p className="whitespace-pre-wrap text-slate-700">{detailRow.visitasi?.rekomendasi || 'Belum ada rekomendasi.'}</p></section>
+              <section className="rounded-xl border border-slate-200 p-4"><h4 className="font-semibold text-slate-600 mb-1">Status Visitasi</h4><p className="text-slate-700">{detailRow.visitasi?.status || selectedPlan?.status_visitasi || 'Belum ada status.'}</p></section>
+            </div>
+          </div>
+        </div>}
         {reportOpen && selectedPlan && <div className="fixed inset-0 z-[70] bg-slate-900/50 flex items-center justify-center p-0 sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setReportOpen(false); }}>
           <section className="report-print-area bg-white w-full max-w-6xl h-full sm:h-[92vh] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-700">
             <div className="report-scroll-area overflow-y-auto flex-1 px-6 sm:px-8 py-6">
@@ -271,7 +374,7 @@ export default function VisitasiPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[800px] text-xs border-collapse">
                   <thead><tr className="text-slate-500 border-b border-slate-300"><th className="p-2 text-center">NO</th><th className="p-2 text-left">KODE</th><th className="p-2 text-left">ASPEK PENILAIAN</th><th className="p-2 text-left">INSTRUMEN</th><th className="p-2 text-center">STATUS</th><th className="p-2 text-center">KTS / OBS</th><th className="p-2 text-left">CATATAN LAPANGAN</th></tr></thead>
-                  <tbody>{rows.map((row, index) => <tr key={row.modul.modul_id} className="border-b border-slate-200 align-top"><td className="p-2 text-center">{index + 1}</td><td className="p-2">{row.modul.indikator?.kode || `IND-${row.modul.indikator_id}`}</td><td className="p-2">{row.modul.kategori?.name || '-'}</td><td className="p-2">{row.modul.indikator?.indikator || row.modul.indikator?.nama || '-'}</td><td className="p-2 text-center">{row.pengisian?.status || 'Belum Diisi'}</td><td className="p-2 text-center">{row.visitasi?.temuan_kts_obs || '-'}</td><td className="p-2">{row.visitasi?.catatan_lapangan || row.visitasi?.rekomendasi || '-'}</td></tr>)}</tbody>
+                  <tbody>{rows.map((row, index) => <tr key={row.modul.modul_id} className="border-b border-slate-200 align-top"><td className="p-2 text-center">{index + 1}</td><td className="p-2">{row.modul.indikator?.kode || `IND-${row.modul.indikator_id}`}</td><td className="p-2">{row.modul.kategori?.name || '-'}</td><td className="p-2">{row.modul.indikator?.indikator || row.modul.indikator?.nama || '-'}</td><td className="p-2 text-center">{row.pengisian?.status || 'Belum Diisi'}</td><td className="p-2 text-center">{visitValue(row, 'kts_obs') || '-'}</td><td className="p-2">{visitValue(row, 'catatan_lapangan') || row.visitasi?.rekomendasi || '-'}</td></tr>)}</tbody>
                 </table>
               </div>
             </div>

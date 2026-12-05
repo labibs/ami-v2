@@ -14,7 +14,7 @@ interface DashboardLayoutProps {
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const router = useRouter();
-  const isDashboard = usePathname() === '/dashboard';
+  const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('full');
 
@@ -35,6 +35,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     }
   }, [router]);
 
+  useEffect(() => {
+    const user = api.getCurrentUser();
+    const currentRole = user?.hak_akses?.toLowerCase() || null;
+    if (currentRole && currentRole !== 'admin' && (pathname.startsWith('/master') || pathname.startsWith('/persiapan'))) {
+      router.replace('/dashboard');
+    }
+  }, [pathname, router]);
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
       <div className="flex min-h-0 flex-1">
@@ -43,7 +51,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         <div className="flex h-full min-h-0 flex-1 min-w-0 flex-col">
           <Navbar sidebarMode={sidebarMode} onSidebarModeChange={changeSidebarMode} onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
 
-          <main className={`min-h-0 flex-1 overflow-y-auto w-full mx-auto ${isDashboard ? 'max-w-none p-4 lg:p-5' : 'max-w-7xl p-6 lg:p-8'}`}>
+          <main className="min-h-0 w-full min-w-0 flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
             {children}
           </main>
 

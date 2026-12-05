@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { AlertCircle, Check, Eye, Loader2, X } from 'lucide-react';
+import { AlertCircle, Check, Eye, Loader2, Pencil, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
 import { Capaian, Perencanaan, Pengisian, PengukuranGrouped, Standar, Target } from '@/types';
@@ -44,6 +44,15 @@ export default function PengisianPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailRow, setDetailRow] = useState<BorangRow | null>(null);
+  const [editingRow, setEditingRow] = useState<BorangRow | null>(null);
+  const [editDraft, setEditDraft] = useState({ capaian_id: '', kinerja: '', ukuran: '', satuan: '', dokumen: '', catatan_auditee: '' });
+  const [editingAuditor, setEditingAuditor] = useState(false);
+  const [auditorNote, setAuditorNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [userRole, setUserRole] = useState('');
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [currentUserName, setCurrentUserName] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState(0);
   const [error, setError] = useState('');
@@ -96,6 +105,12 @@ export default function PengisianPage() {
   }, [defaultSiklusId]);
 
   useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    const currentUser = api.getCurrentUser();
+    setUserRole(currentUser?.hak_akses?.toLowerCase() || '');
+    setCurrentUserId(currentUser?.id ?? null);
+    setCurrentUserName(currentUser?.name || '');
+  }, []);
 
   const auditeeOptions = useMemo(() => {
     const unique = new Map<number, Perencanaan>();
@@ -188,17 +203,114 @@ export default function PengisianPage() {
 
   const getAuditeeName = (item: Perencanaan) => item.audity?.name || `Auditee #${item.audity_id}`;
   const getCycleName = (item: Perencanaan) => item.siklus?.name || item.siklus?.nama || `Siklus ${item.siklus_id}`;
+  const formatDate = (value?: string | null) => {
+    if (!value) return '-';
+    const [year, month, day] = value.slice(0, 10).split('-');
+    return year && month && day ? `${day}/${month}/${year}` : value;
+  };
   const targetLabel = (target?: Target) => target ? `${target.value ?? target.target ?? '-'}${target.satuan ? ` ${target.satuan}` : ''}` : '-';
+  const isAuditee = userRole === 'auditee';
+  const isAuditor = userRole === 'auditor';
+  const ownAuditorNote = selectedPlan?.auditor1 === currentUserId
+    ? detailRow?.pengisian?.catatan_auditor1
+    : selectedPlan?.auditor2 === currentUserId ? detailRow?.pengisian?.catatan_auditor2 : '';
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const inWindow = (start?: string | null, end?: string | null) => {
+    if (!start) return false;
+    const first = start.slice(0, 10);
+    const last = (end || start).slice(0, 10);
+    return todayKey >= first && todayKey <= last;
+  };
+  const phase = isAuditee
+    ? inWindow(selectedPlan?.pengisian_borang, selectedPlan?.pengisian_borang1) ? 'fill'
+      : inWindow(selectedPlan?.desk_evaluasi, selectedPlan?.desk_evaluasi1) || inWindow(selectedPlan?.pelaksanaan, selectedPlan?.pelaksanaan1) ? 'view'
+        : inWindow(selectedPlan?.remidial, selectedPlan?.remidial1) ? 'remedial' : 'view'
+    : isAuditor
+      ? inWindow(selectedPlan?.pengisian_borang, selectedPlan?.pengisian_borang1) ? 'fill'
+        : inWindow(selectedPlan?.desk_evaluasi, selectedPlan?.desk_evaluasi1) ? 'auditor-edit' : 'view'
+      : userRole === 'admin' && inWindow(selectedPlan?.pengisian_borang, selectedPlan?.pengisian_borang1) ? 'admin-edit' : 'view';
+  const canEditRow = (row: BorangRow) => {
+    const assignedRole = (row.modul.hak_akses || 'Auditee').toLowerCase();
+    if (isAuditee) return (phase === 'fill' && assignedRole === 'auditee') || phase === 'remedial';
+    if (isAuditor) return (phase === 'fill' && assignedRole === 'auditor')
+      || (phase === 'auditor-edit' && (selectedPlan?.auditor1 === currentUserId || selectedPlan?.auditor2 === currentUserId));
+    return userRole === 'admin' && assignedRole === 'admin' && phase === 'admin-edit';
+  };
+  const canUpdateDeskStatus = isAuditor && phase === 'auditor-edit'
+    && (selectedPlan?.auditor1 === currentUserId || selectedPlan?.auditor2 === currentUserId);
+  const updateDeskStatus = async (status: 'Belum Dikoreksi' | 'Sudah Dikoreksi') => {
+    if (!selectedPlan || !canUpdateDeskStatus) return;
+    setSavingStatus(true);
+    try {
+      await api.updateDeskEvaluationStatus(selectedPlan.id, status);
+      const nextPlans = plans.map((plan) => plan.id === selectedPlan.id ? { ...plan, status } : plan);
+      setPlans(nextPlans);
+      api.setCache(`perencanaan:${userRole}:${currentUserId ?? 'unknown'}`, nextPlans);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memperbarui status Desk Evaluasi.');
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+  const openEdit = (row: BorangRow) => {
+    setEditingAuditor(false);
+    setEditingRow(row);
+    setDetailRow(row);
+    setEditDraft({
+      capaian_id: row.pengisian?.capaian_id ? String(row.pengisian.capaian_id) : '',
+      kinerja: row.pengisian?.capaian?.kinerja || row.pengisian?.kinerja || '',
+      ukuran: String(row.pengisian?.capaian?.ukuran ?? row.pengisian?.ukuran ?? ''),
+      satuan: row.pengisian?.satuan || '',
+      dokumen: row.pengisian?.dokumen || '',
+      catatan_auditee: row.pengisian?.catatan_auditee || '',
+    });
+  };
+  const openAuditorEdit = (row: BorangRow) => {
+    setEditingAuditor(true);
+    setEditingRow(row);
+    setDetailRow(row);
+    setAuditorNote(row.pengisian?.catatan_auditor1 && selectedPlan?.auditor1 === currentUserId
+      ? row.pengisian.catatan_auditor1
+      : row.pengisian?.catatan_auditor2 && selectedPlan?.auditor2 === currentUserId
+        ? row.pengisian.catatan_auditor2 : '');
+  };
+  const saveEdit = async () => {
+    if (!selectedPlan || !editingRow) return;
+    setSaving(true);
+    try {
+      if (editingAuditor) {
+        await api.updateAuditorCatatan(selectedPlan.id, editingRow.modul.modul_id, auditorNote);
+        setDetailRow(null); setEditingRow(null); setEditingAuditor(false);
+        await loadData();
+        return;
+      }
+      await api.updateAuditeePengisian(selectedPlan.id, editingRow.modul.modul_id, {
+        ...editDraft, capaian_id: editDraft.capaian_id ? Number(editDraft.capaian_id) : null,
+        target_id: editingRow.target?.id ?? null,
+      });
+      setDetailRow(null); setEditingRow(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan borang.');
+    } finally { setSaving(false); }
+  };
 
   return (
     <DashboardLayout>
       <div className="space-y-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-800">Desk Evaluasi / Borang</h2>
-            <p className="text-xs text-slate-500 mt-1">{selectedPlan ? `${getCycleName(selectedPlan)} · ${selectedPlan.siklus?.tahun || selectedPlan.tahun || ''}` : 'Pilih auditee dan siklus perencanaan audit'}</p>
+            <h2 className="text-lg font-bold text-slate-800">{isAuditee ? (phase === 'remedial' ? 'RTM' : 'Pengisian Borang') : isAuditor ? 'Desk Evaluasi' : userRole === 'admin' ? 'Set Instrumen' : 'Desk Evaluasi / Borang'}</h2>
+            <p className="text-xs text-slate-500 mt-1">{selectedPlan ? isAuditee && phase === 'fill'
+              ? `Masa Pengisian Borang: ${formatDate(selectedPlan.pengisian_borang)}${selectedPlan.pengisian_borang1 ? ` s.d. ${formatDate(selectedPlan.pengisian_borang1)}` : ''}`
+              : isAuditee && phase === 'remedial'
+                ? `Masa RTM: ${formatDate(selectedPlan.remidial)}${selectedPlan.remidial1 ? ` s.d. ${formatDate(selectedPlan.remidial1)}` : ''}`
+                : isAuditor ? `Masa Desk Evaluasi: ${formatDate(selectedPlan.desk_evaluasi)}${selectedPlan.desk_evaluasi1 ? ` s.d. ${formatDate(selectedPlan.desk_evaluasi1)}` : ''}`
+                  : `${getCycleName(selectedPlan)} | ${selectedPlan.siklus?.tahun || selectedPlan.tahun || ''}`
+              : 'Pilih auditee dan siklus perencanaan audit'}</p>
           </div>
-          {selectedPlan && <span className="text-xs font-semibold text-slate-600">{selectedPlan.status || 'Belum Selesai Dikoreksi'}</span>}
+          {selectedPlan && <span className="text-xs font-semibold text-slate-600">{phase === 'fill' ? 'Masa Pengisian Borang' : phase === 'remedial' ? 'Masa RTM' : phase === 'auditor-edit' ? 'Masa Desk Evaluasi' : selectedPlan.status || 'Hanya lihat'}</span>}
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1.3fr] items-center gap-3">
@@ -247,7 +359,7 @@ export default function PengisianPage() {
                   <option value="semua">Semua</option><option value="tercapai">Tercapai</option><option value="belum">Belum Tercapai</option>
                 </select>
               </label>
-              <select aria-label="Status koreksi" value={selectedPlan?.status || ''} disabled className="px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-600 bg-white"><option>{selectedPlan?.status || 'Belum Selesai Dikoreksi'}</option></select>
+              <select aria-label="Status koreksi" value={selectedPlan?.status === 'Sudah Dikoreksi' ? 'Sudah Dikoreksi' : 'Belum Dikoreksi'} onChange={(event) => void updateDeskStatus(event.target.value as 'Belum Dikoreksi' | 'Sudah Dikoreksi')} disabled={!canUpdateDeskStatus || savingStatus} className="px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-600 bg-white disabled:cursor-not-allowed disabled:opacity-70"><option value="Belum Dikoreksi">Belum Dikoreksi</option><option value="Sudah Dikoreksi">Sudah Dikoreksi</option></select>
             </div>
           </div>
           <div className="max-h-[65vh] overflow-auto">
@@ -277,7 +389,11 @@ export default function PengisianPage() {
                       <td className="py-4 px-3 text-center">{hasProof ? <a href={record?.dokumen || '#'} target="_blank" rel="noreferrer" title="Buka bukti" className="inline-flex text-emerald-500"><Check className="w-4 h-4" /></a> : <X className="w-4 h-4 text-rose-500 mx-auto" />}</td>
                       <td className="py-4 px-3 text-center">{achievedState ? <Check className="w-4 h-4 text-emerald-500 mx-auto" /> : <X className="w-4 h-4 text-rose-500 mx-auto" />}</td>
                       <td className="py-4 px-3 text-center"><span className={`inline-flex px-2 py-1 rounded-full text-[10px] font-semibold ${achievedState ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{record?.status || 'Belum Diisi'}</span></td>
-                      <td className="py-4 px-3 text-center"><button type="button" title="Lihat detail borang" onClick={() => setDetailRow(row)} className="p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50"><Eye className="w-4 h-4" /></button></td>
+                      <td className="py-4 px-3 text-center">{canEditRow(row)
+                        ? isAuditor && phase === 'auditor-edit'
+                          ? <button type="button" title="Beri catatan evaluasi" aria-label="Beri catatan evaluasi" onClick={() => openAuditorEdit(row)} className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"><Pencil className="w-4 h-4" /></button>
+                          : <button type="button" title={phase === 'remedial' ? 'Remedial borang' : userRole === 'admin' ? 'Isi instrumen' : 'Isi borang'} aria-label={phase === 'remedial' ? 'Remedial borang' : userRole === 'admin' ? 'Isi instrumen' : 'Isi borang'} onClick={() => openEdit(row)} className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"><Pencil className="w-4 h-4" /></button>
+                        : <button type="button" title="Lihat detail borang" aria-label="Lihat detail borang" onClick={() => { setEditingRow(null); setEditingAuditor(false); setDetailRow(row); }} className="p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50"><Eye className="w-4 h-4" /></button>}</td>
                     </tr>;
                   })}
               </tbody>
@@ -286,10 +402,20 @@ export default function PengisianPage() {
           <Pagination currentPage={currentPage} totalItems={rows.length} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }} />
         </div>
 
-        {detailRow && <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailRow(null); }}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-5 max-h-[85vh] overflow-y-auto">
+        {detailRow && <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) { setDetailRow(null); setEditingRow(null); setEditingAuditor(false); } }}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-6 md:p-8 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-start gap-3 mb-4"><div><h3 className="font-bold text-slate-800">Detail Borang</h3><p className="text-xs text-slate-500 mt-1">{detailRow.modul.indikator?.kode} · {detailRow.modul.indikator?.indikator}</p></div><button type="button" onClick={() => setDetailRow(null)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Tutup"><X className="w-4 h-4" /></button></div>
             <div className="space-y-4 text-xs"><div><p className="font-semibold text-slate-600 mb-1">Pengukuran</p><ol className="list-decimal pl-5 space-y-1 text-slate-700">{detailRow.modul.pengukurans.map((measure) => <li key={measure.id}>{measure.pengukuran}</li>)}</ol></div><div><p className="font-semibold text-slate-600 mb-1">Target</p><p className="text-slate-700">{targetLabel(detailRow.target)}</p></div><div><p className="font-semibold text-slate-600 mb-1">Capaian dan Catatan</p><p className="text-slate-700">{detailRow.pengisian?.capaian?.kinerja || detailRow.pengisian?.kinerja || detailRow.pengisian?.capaian?.ukuran || detailRow.pengisian?.ukuran || 'Belum ada capaian'}</p><p className="text-slate-500 mt-1">{detailRow.pengisian?.catatan_auditee || detailRow.pengisian?.catatan_auditor || '-'}</p></div><div><p className="font-semibold text-slate-600 mb-1">Bukti</p>{detailRow.pengisian?.dokumen ? <a href={detailRow.pengisian.dokumen} target="_blank" rel="noreferrer" className="text-emerald-700 underline break-all">{detailRow.pengisian.dokumen}</a> : <p className="text-slate-500">Belum ada bukti.</p>}</div></div>
+            {isAuditor && phase === 'auditor-edit' && !editingAuditor && <div className="mt-4 rounded-xl bg-slate-50 p-4 text-xs"><p className="font-semibold text-slate-600 mb-1">Catatan untuk Bpk/Ibu {currentUserName || 'Bpk/Ibu'}</p><p className="whitespace-pre-wrap text-slate-700">{ownAuditorNote || 'Belum ada catatan.'}</p></div>}
+            {isAuditor && phase === 'auditor-edit' && selectedPlan?.auditor1 !== currentUserId && <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4 text-xs"><label className="block font-semibold text-slate-600">Catatan Auditor 1 — Bpk/Ibu {selectedPlan?.ketua_auditor?.name || selectedPlan?.ketua_auditor?.ketua_grup || 'Auditor 1'}<textarea readOnly value={detailRow.pengisian?.catatan_auditor1 || ''} rows={3} placeholder="Belum ada catatan dari Auditor 1." className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 p-3 font-normal text-slate-600" /></label></div>}
+            {editingRow && !editingAuditor && <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-xs">
+              {detailRow.modul.capaians.length > 0 && <label className="block font-semibold text-slate-600">Pilih capaian<select value={editDraft.capaian_id} onChange={(event) => { const selected = detailRow.modul.capaians.find((item) => String(item.id) === event.target.value); setEditDraft((draft) => ({ ...draft, capaian_id: event.target.value, kinerja: selected?.kinerja || draft.kinerja, ukuran: selected ? String(selected.ukuran) : draft.ukuran, satuan: selected?.satuan || draft.satuan })); }} className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-normal"><option value="">Isi manual</option>{detailRow.modul.capaians.map((item) => <option key={item.id} value={item.id}>{item.kinerja} — {item.ukuran}{item.satuan ? ` ${item.satuan}` : ''}</option>)}</select></label>}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2"><label className="font-semibold text-slate-600">Capaian<input value={editDraft.kinerja} onChange={(event) => setEditDraft((draft) => ({ ...draft, kinerja: event.target.value, capaian_id: '' }))} className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-normal" /></label><label className="font-semibold text-slate-600">Ukuran<input value={editDraft.ukuran} onChange={(event) => setEditDraft((draft) => ({ ...draft, ukuran: event.target.value, capaian_id: '' }))} className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-normal" /></label><label className="font-semibold text-slate-600">Satuan<input value={editDraft.satuan} onChange={(event) => setEditDraft((draft) => ({ ...draft, satuan: event.target.value, capaian_id: '' }))} className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-normal" /></label></div>
+              <label className="block font-semibold text-slate-600">Tautan bukti<input type="url" value={editDraft.dokumen} onChange={(event) => setEditDraft((draft) => ({ ...draft, dokumen: event.target.value }))} placeholder="https://..." className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-normal" /></label>
+              <label className="block font-semibold text-slate-600">Catatan Auditee<textarea value={editDraft.catatan_auditee} onChange={(event) => setEditDraft((draft) => ({ ...draft, catatan_auditee: event.target.value }))} rows={3} className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-normal" /></label>
+              <div className="flex justify-end"><button type="button" onClick={() => void saveEdit()} disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? 'Menyimpan...' : 'Simpan Borang'}</button></div>
+            </div>}
+            {editingAuditor && <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-xs"><label className="block font-semibold text-slate-600">Catatan untuk Bpk/Ibu {currentUserName || 'Bpk/Ibu'}<textarea value={auditorNote} onChange={(event) => setAuditorNote(event.target.value)} rows={5} maxLength={5000} className="mt-1 w-full resize-y rounded-lg border border-slate-200 p-3 font-normal focus:border-emerald-500 focus:outline-none" placeholder="Tuliskan catatan evaluasi..." /></label><div className="flex justify-between items-center text-slate-400"><span>{auditorNote.length}/5000</span><button type="button" onClick={() => void saveEdit()} disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? 'Menyimpan...' : 'Simpan Catatan'}</button></div></div>}
           </div>
         </div>}
       </div>

@@ -164,6 +164,7 @@ export interface Perencanaan {
   siklus_id: number;
   audity_id: number;
   kategori_id?: (string | number)[] | string | null;
+  kategori_names?: string[];
   tahun?: number | string;
   auditor1?: number | null;
   auditor2?: number | null;
@@ -197,7 +198,12 @@ export interface Pengisian {
   skor_auditor?: number;
   bukti_link?: string;
   catatan_auditee?: string;
+  catatan_auditor1?: string | null;
+  catatan_auditor2?: string | null;
   catatan_auditor?: string;
+  kts_obs?: 'OK' | 'OBS' | 'KTS' | string | null;
+  catatan_lapangan?: string | null;
+  rekomendasi?: string | null;
   dokumen?: string | null;
   bukti?: string | null;
   kinerja?: string | null;

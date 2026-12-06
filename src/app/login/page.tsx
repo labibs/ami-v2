@@ -51,7 +51,7 @@ export default function LoginPage() {
       <div className="pointer-events-none absolute -bottom-40 -right-32 h-[28rem] w-[28rem] animate-pulse rounded-full bg-teal-300/20 blur-3xl [animation-delay:1s] motion-reduce:animate-none" />
 
       <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/80 bg-white shadow-2xl shadow-slate-300/50 ring-1 ring-slate-900/5 lg:min-h-[min(560px,calc(100svh-2.5rem))] lg:grid-cols-2">
-        <section className="flex items-center px-6 py-7 sm:px-10 sm:py-8 lg:px-12 lg:py-8">
+        <section className="order-last flex items-center px-6 py-7 sm:px-10 sm:py-8 lg:order-none lg:px-12 lg:py-8">
           <div className="mx-auto w-full max-w-md">
             <div className="mb-6 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700">
               <ShieldCheck className="h-4 w-4" />
@@ -113,7 +113,7 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <aside className="group relative order-last flex min-h-56 flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-800 px-6 py-8 text-center text-white sm:min-h-64 lg:order-none lg:min-h-full lg:px-10 lg:py-8">
+        <aside className="group relative order-first flex min-h-56 flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-800 px-6 py-8 text-center text-white sm:min-h-64 lg:order-none lg:min-h-full lg:px-10 lg:py-8">
           <div className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full border border-white/10" />
           <div className="relative z-10 flex h-28 w-28 items-center justify-center rounded-[1.75rem] border border-white/60 bg-white p-3 shadow-2xl shadow-emerald-950/20 transition-transform duration-500 group-hover:rotate-2 group-hover:scale-105 sm:h-36 sm:w-36 sm:p-4">

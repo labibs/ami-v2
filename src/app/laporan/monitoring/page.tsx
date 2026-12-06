@@ -113,7 +113,7 @@ export default function MonitoringPage() {
             <p className="text-xs text-slate-500 mt-1">Progres pengisian borang per auditee dan jumlah login setiap akun.</p>
             {loading && <div className="mt-2"><LoadingProgress progress={loadProgress} /></div>}
           </div>
-          <button type="button" title="Muat ulang" onClick={() => void loadMonitoring(defaultSiklusId)} className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><RefreshCw className="w-4 h-4" /></button>
+          <button type="button" title="Muat ulang" aria-label="Muat ulang monitoring" onClick={() => void loadMonitoring(defaultSiklusId)} className="self-start shrink-0 rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 hover:bg-slate-50 sm:self-auto"><RefreshCw className="w-4 h-4" /></button>
         </div>
 
         {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2"><AlertCircle className="w-4 h-4" />{error}</div>}

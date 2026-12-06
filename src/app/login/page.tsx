@@ -120,10 +120,10 @@ export default function LoginPage() {
             <img src="/assets/img/togaa.png" alt="Logo Universitas Nahdlatul Ulama Al-Ghazali Cilacap" className="h-full w-full object-contain" />
           </div>
           <div className="relative z-10 mt-5 max-w-md">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-100">Universitas Nahdlatul Ulama Al-Ghazali Cilacap</p>
-            <h2 className="mt-1 text-3xl font-black tracking-[0.16em] sm:text-4xl">UNUGHA</h2>
-            <div className="mx-auto my-4 h-px w-14 bg-white/40" />
-            <p className="text-xs font-bold uppercase leading-relaxed tracking-[0.12em] sm:text-sm">AMI | Audit Mutu Internal</p><p className="mt-1 text-xs font-medium text-emerald-100 sm:text-sm">Lembaga Penjaminan Mutu</p>
+            <p className="hidden text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-100 lg:block">Universitas Nahdlatul Ulama Al-Ghazali Cilacap</p>
+            <h2 className="mt-1 hidden text-3xl font-black tracking-[0.16em] lg:block sm:text-4xl">UNUGHA</h2>
+            <div className="mx-auto my-4 hidden h-px w-14 bg-white/40 lg:block" />
+            <p className="text-xs font-bold uppercase leading-relaxed tracking-[0.12em] sm:text-sm">AMI | Audit Mutu Internal</p><p className="mt-1 hidden text-xs font-medium text-emerald-100 sm:text-sm lg:block">Lembaga Penjaminan Mutu</p>
           </div>
         </aside>
       </div>

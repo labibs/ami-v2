@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import Pagination from '@/components/Pagination';
 import LoadingProgress from '@/components/LoadingProgress';
-import { Activity, AlertCircle, CheckCircle2, Download, Loader2, Printer, RefreshCw, Search, Users } from 'lucide-react';
+import { Activity, AlertCircle, Award, CheckCircle2, Download, Loader2, Printer, RefreshCw, Search, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { MonitoringProgress } from '@/types';
 import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
@@ -90,8 +90,8 @@ export default function RekapHasilPage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Rekapitulasi Hasil Audit Mutu</h2>
-          <p className="text-xs text-slate-500 mt-1">Rekap pengisian, capaian, dan status koreksi berdasarkan data Desk Evaluasi / Borang.</p>
+          <div className="flex items-center gap-2"><span className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><Award className="h-5 w-5" /></span><h2 className="text-xl font-bold text-slate-800">Rekapitulasi Hasil Audit Mutu</h2></div>
+          <p className="mt-1 text-xs text-slate-500">Rekap pengisian, capaian, dan status koreksi berdasarkan data Desk Evaluasi / Borang.</p>
           {loading && <div className="mt-2"><LoadingProgress progress={loadProgress} /></div>}
         </div>
         <div className="flex flex-wrap items-center gap-2">

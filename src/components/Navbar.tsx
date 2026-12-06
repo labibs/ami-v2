@@ -1,8 +1,9 @@
 ﻿'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Menu, Bell, Mail, ShieldCheck, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Menu, Bell, Mail, ShieldCheck, PanelLeftClose, PanelLeftOpen, ChevronDown, UserRound, LogOut } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Siklus, User } from '@/types';
 import { SidebarMode } from '@/components/DashboardLayout';
@@ -17,11 +18,14 @@ interface NavbarProps {
 }
 
 export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChange }: NavbarProps) {
+  const router = useRouter();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [cycles, setCycles] = useState<Siklus[]>([]);
   const [cyclesLoading, setCyclesLoading] = useState(true);
   const defaultSiklusId = useDefaultSiklus();
   const [sidebarMenuOpen, setSidebarMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const user = api.getCurrentUser();
@@ -36,6 +40,21 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
       setDefaultSiklusId(latest ? String(latest.id) : '');
     }).finally(() => setCyclesLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
+  }, [profileMenuOpen]);
+
+  const handleLogout = async () => {
+    setProfileMenuOpen(false);
+    await api.logout();
+    router.push('/login');
+  };
 
   return (
     <header className="sticky top-0 z-30 relative mx-2 mt-3 flex shrink-0 flex-nowrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-sm backdrop-blur-md sm:mx-2 sm:mt-4 sm:gap-3 sm:px-4 sm:py-3 lg:z-[60] lg:pl-9">
@@ -100,23 +119,34 @@ export default function Navbar({ onToggleSidebar, sidebarMode, onSidebarModeChan
         </button>
 
         {/* User Info & Badge */}
-        <Link
-          href="/profile"
-          aria-label="Buka profil pengguna"
-          className="flex min-w-10 shrink-0 items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1.5 pl-1.5 pr-2 shadow-sm transition-colors hover:bg-slate-50 sm:pr-3 md:min-w-[220px] xl:min-w-[235px]"
-        >
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-            {currentUser?.name?.charAt(0) || 'U'}
-          </div>
-          <div className="hidden min-w-0 flex-1 flex-col text-left md:flex">
-            <span className="max-w-[180px] truncate text-xs font-semibold text-slate-800">
-              {currentUser?.name || 'Admin AMI'}
-            </span>
-            <span className="max-w-[180px] truncate text-[10px] font-medium text-slate-500">
-              <><ShieldCheck className="mr-1 inline h-3 w-3 text-emerald-600" />{currentUser?.hak_akses || 'Admin'}</>
-            </span>
-          </div>
-        </Link>
+        <div className="relative" ref={profileMenuRef}>
+          <button
+            type="button"
+            aria-label="Menu profil pengguna"
+            aria-haspopup="menu"
+            aria-expanded={profileMenuOpen}
+            onClick={() => setProfileMenuOpen((open) => !open)}
+            className="flex min-w-10 shrink-0 items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1.5 pl-1.5 pr-2 shadow-sm transition-colors hover:bg-slate-50 sm:pr-3 md:min-w-[220px] xl:min-w-[235px]"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-xs font-bold text-white shadow-sm">
+              {currentUser?.name?.charAt(0) || 'U'}
+            </div>
+            <div className="hidden min-w-0 flex-1 flex-col text-left md:flex">
+              <span className="max-w-[180px] truncate text-xs font-semibold text-slate-800">{currentUser?.name || 'Admin AMI'}</span>
+              <span className="max-w-[180px] truncate text-[10px] font-medium text-slate-500"><ShieldCheck className="mr-1 inline h-3 w-3 text-emerald-600" />{currentUser?.hak_akses || 'Admin'}</span>
+            </div>
+            <ChevronDown className={`hidden h-4 w-4 shrink-0 text-slate-400 transition-transform md:block ${profileMenuOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {profileMenuOpen && <div role="menu" className="absolute right-0 top-full z-[80] mt-2 w-52 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+            <Link href="/profile" role="menuitem" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50">
+              <UserRound className="h-4 w-4 text-slate-500" />Profile
+            </Link>
+            <div className="my-1 border-t border-slate-100" />
+            <button type="button" role="menuitem" onClick={() => void handleLogout()} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50">
+              <LogOut className="h-4 w-4" />Logout
+            </button>
+          </div>}
+        </div>
       </div>
     </header>
   );

@@ -2,15 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Database,
   SlidersHorizontal,
   ClipboardCheck,
   BarChart3,
-  User,
-  LogOut,
   ChevronDown,
   Building2,
   Users,
@@ -44,7 +42,6 @@ interface SidebarProps {
 
 export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
     master: pathname.startsWith('/master'),
@@ -91,11 +88,6 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
     }));
   };
 
-  const handleLogout = async () => {
-    await api.logout();
-    router.push('/login');
-  };
-
   const isLinkActive = (href: string) => pathname === href;
   const compact = mode === 'icons';
   const childIcons: Record<string, React.ElementType> = {
@@ -125,7 +117,6 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
     { label: 'Monitoring', href: '/laporan/monitoring', icon: Activity },
     { label: 'Rekap Hasil', href: '/laporan/hasil', icon: Award },
     { label: 'Rekap by Standar', href: '/laporan/rekap-standar', icon: BarChart3 },
-    { label: 'Profile', href: '/profile', icon: User },
   ];
   const matchingMenus = searchableMenus.filter((item) => item.label.toLowerCase().includes(menuSearch.trim().toLowerCase()));
 
@@ -507,37 +498,6 @@ export default function Sidebar({ mode, isOpen, onClose }: SidebarProps) {
               )}
             </div>
 
-            {/* Account Pages Section */}
-            <div className="pt-4">
-              {!compact && <p className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Account</p>}
-              <div className="mt-2 space-y-1">
-                <Link
-                  href="/profile"
-                  title={compact ? 'Profile' : undefined}
-                  className={`flex items-center ${compact ? 'justify-center' : 'gap-3'} px-3.5 py-2 rounded-xl text-xs font-medium transition-colors ${
-                    isLinkActive('/profile')
-                      ? 'bg-slate-100 text-slate-900 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="p-1 rounded-md bg-slate-100 text-slate-600">
-                    <User className="w-3.5 h-3.5" />
-                  </div>
-                  {!compact && <span>Profile</span>}
-                </Link>
-
-                <button
-                  onClick={handleLogout}
-                  title={compact ? 'Logout' : undefined}
-                  className={`w-full flex items-center ${compact ? 'justify-center' : 'gap-3'} px-3.5 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors`}
-                >
-                  <div className="p-1 rounded-md bg-rose-50 text-rose-600">
-                    <LogOut className="w-3.5 h-3.5" />
-                  </div>
-                  {!compact && <span>Logout</span>}
-                </button>
-              </div>
-            </div>
           </div>
 
           {!!menuSearch.trim() && (

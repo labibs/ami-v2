@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DashboardLayout from '@/components/DashboardLayout';
 import Pagination from '@/components/Pagination';
 import LoadingProgress from '@/components/LoadingProgress';
-import { AlertCircle, Check, Eye, Loader2, X } from 'lucide-react';
+import { AlertCircle, Check, ClipboardCheck, Eye, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
 import { Perencanaan, Pengisian, PengukuranGrouped, Standar, Visitasi } from '@/types';
@@ -269,7 +269,7 @@ export default function VisitasiPage() {
     <DashboardLayout>
       <div className="space-y-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div><h2 className="text-lg font-bold text-slate-800">Pelaksanaan Visitasi</h2><p className="text-xs text-slate-500 mt-1">{selectedPlan ? `Masa Visitasi: ${formatDate(selectedPlan.pelaksanaan)}${selectedPlan.pelaksanaan1 ? ` s.d. ${formatDate(selectedPlan.pelaksanaan1)}` : ''}` : 'Pilih auditee dan siklus perencanaan audit'}</p></div>
+          <div><div className="flex items-center gap-2"><span className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><ClipboardCheck className="h-5 w-5" /></span><h2 className="text-xl font-bold text-slate-800">Pelaksanaan Visitasi</h2></div><p className="mt-1 text-xs text-slate-500">{selectedPlan ? `Masa Visitasi: ${formatDate(selectedPlan.pelaksanaan)}${selectedPlan.pelaksanaan1 ? ` s.d. ${formatDate(selectedPlan.pelaksanaan1)}` : ''}` : 'Pilih auditee dan siklus perencanaan audit'}</p></div>
           {selectedPlan && <span className="text-xs font-semibold text-slate-600">{selectedPlan.status_visitasi || 'Belum'}</span>}
         </div>
 

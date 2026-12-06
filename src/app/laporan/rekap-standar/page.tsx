@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import Pagination from '@/components/Pagination';
 import LoadingProgress from '@/components/LoadingProgress';
-import { AlertCircle, Download, Loader2, Search } from 'lucide-react';
+import { AlertCircle, BarChart3, Download, Loader2, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Pengisian, PengukuranGrouped, Perencanaan, Standar } from '@/types';
 import { useDefaultSiklus } from '@/hooks/useDefaultSiklus';
@@ -228,7 +228,7 @@ export default function RekapStandarPage() {
   return <DashboardLayout>
     <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div><h2 className="text-xl font-bold text-slate-800">Rekap Modul per Standar</h2><p className="text-xs text-slate-500 mt-1">Daftar seluruh modul dan instrumen yang direncanakan pada siklus terpilih.</p>{loading && <div className="mt-2"><LoadingProgress progress={loadProgress} /></div>}</div>
+        <div><div className="flex items-center gap-2"><span className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><BarChart3 className="h-5 w-5" /></span><h2 className="text-xl font-bold text-slate-800">Rekap Modul per Standar</h2></div><p className="mt-1 text-xs text-slate-500">Daftar seluruh modul dan instrumen yang direncanakan pada siklus terpilih.</p>{loading && <div className="mt-2"><LoadingProgress progress={loadProgress} /></div>}</div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">Auditee<select value={selectedAuditee} onChange={(event) => { setSelectedAuditee(event.target.value); setSelectedModule('semua'); setSelectedStandard('semua'); setCurrentPage(1); }} className="min-w-44 px-3 py-2.5 text-xs bg-white border border-slate-200 rounded-xl"><option value="semua">Semua auditee</option>{auditeeOptions.map((auditee) => <option key={auditee.id} value={auditee.id}>{auditee.name}</option>)}</select></label>
           <button type="button" onClick={exportCsv} disabled={!filteredRows.length} className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold disabled:opacity-50"><Download className="w-4 h-4" />Unduh Excel</button>

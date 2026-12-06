@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Siklus } from '@/types';
 
 export default function SiklusPage() {
@@ -381,6 +382,7 @@ export default function SiklusPage() {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <div className="flex items-center justify-center gap-1.5">
+                            <RecordDetailButton item={item} title="Siklus" />
                             <button
                               onClick={() => openEditModal(item)}
                               title="Edit Siklus"

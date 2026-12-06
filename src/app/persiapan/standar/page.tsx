@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Standar } from '@/types';
 
 export default function StandarPage() {
@@ -369,6 +370,7 @@ export default function StandarPage() {
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
+                          <RecordDetailButton item={item} title="Standar" />
                           <button
                             onClick={() => openEditModal(item)}
                             title="Edit Standar"

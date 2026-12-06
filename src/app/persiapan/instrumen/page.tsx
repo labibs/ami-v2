@@ -21,6 +21,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Indikator, Standar } from '@/types';
 
 export default function InstrumenPage() {
@@ -485,6 +486,7 @@ export default function InstrumenPage() {
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
+                          <RecordDetailButton item={item} title="Instrumen" />
                           <button
                             onClick={() => openEditModal(item)}
                             title="Edit Instrumen"

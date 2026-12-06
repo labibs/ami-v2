@@ -38,7 +38,7 @@ const scheduleColumnsByRole: Record<string, ScheduleColumn[]> = {
   ],
   admin: [
     { label: 'Jadwal Pengisian Borang', start: 'pengisian_borang', end: 'pengisian_borang1' },
-    { label: 'Jadwal RTM', start: 'remidial', end: 'remidial1' },
+    { label: 'Jadwal Visitasi', start: 'pelaksanaan', end: 'pelaksanaan1' },
   ],
 };
 type PerencanaanForm = {
@@ -412,6 +412,7 @@ export default function PerencanaanPage() {
                     <td className="py-3.5 px-4 text-center"><span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold border ${item.active === 'Ya' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>{item.active === 'Ya' ? 'Aktif' : 'Nonaktif'}</span></td>
                     <td className="py-3.5 px-4"><div className="flex items-center justify-center gap-1.5">
                       {isAdmin ? <>
+                        <button onClick={() => openEditModal(item, true)} title="Lihat detail perencanaan" aria-label="Lihat detail perencanaan" className="p-2 rounded-lg text-cyan-600 hover:bg-cyan-50 transition-colors"><Eye className="w-4 h-4" /></button>
                         <button onClick={() => openEditModal(item)} title="Edit perencanaan" className="p-2 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                         <button onClick={() => handleDelete(item)} disabled={actionLoadingId === item.id} title="Hapus perencanaan" className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" /></button>
                       </> : <button onClick={() => openEditModal(item, true)} title="Lihat perencanaan" aria-label="Lihat perencanaan" className="p-2 rounded-lg text-sky-600 hover:bg-sky-50 transition-colors"><Eye className="w-4 h-4" /></button>}

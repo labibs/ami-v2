@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Target as TargetType, Indikator, Standar } from '@/types';
 
 export default function TargetPage() {
@@ -460,6 +461,7 @@ export default function TargetPage() {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <div className="flex items-center justify-center gap-1.5">
+                            <RecordDetailButton item={item} title="Target" />
                             <button
                               onClick={() => openEditModal(item)}
                               title="Edit Target"

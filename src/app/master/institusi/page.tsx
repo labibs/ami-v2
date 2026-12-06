@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Fakultas } from '@/types';
 import Pagination from '@/components/Pagination';
 
@@ -368,6 +369,7 @@ export default function InstitusiPage() {
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
+                          <RecordDetailButton item={item} title="Unit / Fakultas" />
                           <button
                             onClick={() => openEditModal(item)}
                             title="Edit Unit"

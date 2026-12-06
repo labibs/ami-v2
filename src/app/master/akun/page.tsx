@@ -19,6 +19,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { User } from '@/types';
 
 export default function AkunPage() {
@@ -335,6 +336,7 @@ export default function AkunPage() {
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        <RecordDetailButton item={item} title="Akun Pengguna" />
                         <button onClick={() => openEditModal(item)} title="Edit"
                           className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50">
                           <Edit2 className="w-3.5 h-3.5" />

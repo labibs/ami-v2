@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Modul, Kategori, Indikator, Standar } from '@/types';
 
 export default function ModulPage() {
@@ -535,6 +536,7 @@ export default function ModulPage() {
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <div className="flex items-center justify-center gap-1.5">
+                            <RecordDetailButton item={item} title="Aspek Penilaian" />
                             <button
                               onClick={() => openEditModal(item)}
                               title="Edit Aspek"

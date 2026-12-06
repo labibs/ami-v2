@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import RecordDetailButton from '@/components/RecordDetailButton';
 import { Audity } from '@/types';
 import Pagination from '@/components/Pagination';
 
@@ -290,6 +291,7 @@ export default function AuditeeePage() {
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        <RecordDetailButton item={item} title="Auditee" />
                         <button onClick={() => openEditModal(item)} title="Edit"
                           className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50">
                           <Edit2 className="w-3.5 h-3.5" />

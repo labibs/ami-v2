@@ -55,6 +55,7 @@ export default function InstrumenPage() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Alert
@@ -230,8 +231,9 @@ export default function InstrumenPage() {
 
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setImportError(null);
     if (!selectedFile) {
-      showAlert('error', 'Pilih file Excel atau CSV terlebih dahulu.');
+      setImportError('Pilih file Excel atau CSV terlebih dahulu.');
       return;
     }
 
@@ -242,13 +244,14 @@ export default function InstrumenPage() {
         showAlert('success', res.message || 'Import instrumen berhasil!');
         setIsImportModalOpen(false);
         setSelectedFile(null);
+        setImportError(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
-        await loadData();
+        await loadData(false);
       } else {
-        showAlert('error', res.message || 'Gagal mengimport data instrumen.');
+        setImportError(res.message || 'Gagal mengimport data instrumen.');
       }
     } catch (err: any) {
-      showAlert('error', err.message || 'Terjadi kesalahan saat import.');
+      setImportError(err.message || 'Terjadi kesalahan saat import.');
     } finally {
       setIsImporting(false);
     }
@@ -306,7 +309,10 @@ export default function InstrumenPage() {
             </button>
 
             <button
-              onClick={() => setIsImportModalOpen(true)}
+              onClick={() => {
+                setImportError(null);
+                setIsImportModalOpen(true);
+              }}
               className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-sm transition-all"
             >
               <FileUp className="w-4 h-4 text-emerald-600" />
@@ -711,6 +717,13 @@ export default function InstrumenPage() {
               </div>
 
               <form onSubmit={handleImportSubmit} className="space-y-4">
+                {importError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    <span className="font-medium">{importError}</span>
+                  </div>
+                )}
+
                 <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-800 space-y-2">
                   <p className="font-semibold">Panduan Format Kolom Import:</p>
                   <p className="text-[11px] leading-relaxed">

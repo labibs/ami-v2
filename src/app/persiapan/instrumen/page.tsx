@@ -229,6 +229,14 @@ export default function InstrumenPage() {
     }
   };
 
+  const handleDownloadTemplate = async () => {
+    setImportError(null);
+    const res = await api.downloadInstrumenTemplate();
+    if (!res.success) {
+      setImportError(res.message || 'Gagal mengunduh template Excel.');
+    }
+  };
+
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setImportError(null);
@@ -732,15 +740,14 @@ export default function InstrumenPage() {
                       kode | standard_id | indikator | rujukan_paps | rujukan_papt | dokumen | audity | pemangku_kepentingan | active
                     </code>
                   </p>
-                  <a
-                    href={api.getInstrumenTemplateUrl()}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={handleDownloadTemplate}
                     className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:underline pt-1"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download Template Excel (.xlsx)</span>
-                  </a>
+                  </button>
                 </div>
 
                 <div>

@@ -841,6 +841,39 @@ class ApiClient {
     return `${API_BASE_URL}/persiapan/instrumen/template`;
   }
 
+  async downloadInstrumenTemplate(): Promise<{ success: boolean; message?: string }> {
+    const headers: Record<string, string> = {};
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('ami_token');
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/persiapan/instrumen/template`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        return { success: false, message: errData.message || `Gagal mengunduh template (${res.status})` };
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'template_instrumen.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err.message || 'Gagal mengunduh template Excel.' };
+    }
+  }
+
   async getTarget(search?: string, tahun?: string | number): Promise<Target[]> {
     const fallback: Target[] = [
       { id: 1, indikator_id: 1, tahun: '2025', value: '100', satuan: '%', active: 'Ya' },
